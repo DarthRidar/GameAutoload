@@ -1,0 +1,37 @@
+# PS5-Payload – Grundregeln (gelten für dieses Repo)
+
+Sprache: Kommunikation, Kommentare, UI-Texte, Commit-Nachrichten und Doku auf **Deutsch**.
+In C-Kommentaren und Benachrichtigungen ohne Umlaute schreiben (ae/oe/ue), in HTML/README mit Umlauten.
+
+## Zielsystem
+- PS5 mit Jailbreak, Firmware 13.60, dauerhaft offline. Kein etaHEN – Payloads startet **Payload Manager NG** (pldmgr).
+- ELF-Loader: `127.0.0.1:9021`. Payload-Ordner: `/data/pldmgr/payloads/<Name>/` mit `<Name>_vX.Y.Z.elf` + `.elf.json`.
+- Eigene Daten einer Payload liegen in `/data/<Name>/` (nie direkt in `/data/` streuen).
+- Spielerkennung: `/mnt/sandbox/<TITLEID>_000` existiert, solange das Spiel läuft. `NPXS*` = System.
+
+## Aufbau einer Payload (immer gleich)
+- Eine Datei `main.c` (C, ps5-payload-sdk), Build mit `-DPS5_BUILD -DVERSION=\"…\"`.
+  PS5-spezifisches (z. B. `sceKernelSendNotificationRequest`) in `#ifdef PS5_BUILD`, damit `make host` unter Linux baut.
+- Kopfkommentar: was die Payload tut, Port der Oberfläche, Liste aller Dateien in `/data/<Name>/`.
+- Hintergrunddienst: `setsid()`, SIGHUP ignorieren, SIGTERM/SIGINT = sauber beenden, SIGPIPE ignorieren.
+- Der HTTP-Port ist zugleich **Sperre gegen Doppelstart** (bind schlägt fehl → Benachrichtigung „Laeuft bereits“, Ende).
+- Läuft dauerhaft, bis **Beenden** in der Oberfläche (`POST /api/quit`) oder SIGTERM.
+- `notify()` = PS5-Benachrichtigung mit App-Name + Eintrag in `events.log`.
+- `events.log` (auf ca. 24 KB begrenzt, alte Hälfte → `.alt`), `alive.txt` alle 10 s, „sauber <Zeit>“ beim regulären Ende;
+  beim Start wird erkannt, ob der vorige Lauf abgebrochen ist.
+- Umgebungsvariablen `<NAME>_BASE`, `<NAME>_SANDBOX`, `<NAME>_PORT` für Host-Tests.
+
+## Oberfläche
+- Eingebaute Web-UI: `ui.html` → `ui.h` (per `mkui.py`), ausgeliefert auf `/`, Daten über `/api/state` (JSON).
+- Stil: dunkel, viel Blau (wie ProsperoEden, nur blauer), Karten, Variablen `--bg/--card/--line/--blue/--ice`.
+- Steuerkreuz-Navigation (`nav()`), damit die Seite im PS5-Browser mit dem Controller bedienbar ist.
+- Update-Hinweis: vergleicht mit `VERSION` auf `raw.githubusercontent.com/DarthRidar/<Repo>/main/VERSION`.
+- **Beta**-Kennzeichnung in Titel, UI, README und Releases.
+
+## Build & Release
+- `VERSION`-Datei (z. B. `0.1.0`) ist die einzige Versionsquelle. Payload-Datei heißt immer `<Name>_vX.Y.Z.elf`.
+- Makefile-Ziele: `all`, `deploy` (FTP Port 2121 in den pldmgr-Ordner, alte Versionen löschen, `.elf.json` per `mkjson.py`),
+  `test` (socat → 9021), `host`, `clean`.
+- GitHub Actions: SDK von `ps5-payload-dev/sdk` (latest) laden, bauen, Artefakt hochladen;
+  Tag `v*` → Release „vX.Y.Z (Beta)“, `prerelease: true`.
+- Vor dem Commit: `make host` ohne Warnungen und ein kurzer Host-Test mit simuliertem `/mnt/sandbox` und Loader-Port.

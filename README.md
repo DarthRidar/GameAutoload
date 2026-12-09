@@ -1,0 +1,65 @@
+# GameAutoload  `BETA`
+
+> **Beta-Software.** In Entwicklung, kann Fehler enthalten. Nutzung auf eigene Gefahr.
+
+Startet Payloads auf einer gejailbreakten **PS5** automatisch, sobald ein bestimmtes Spiel geöffnet wird.
+Ein Hintergrunddienst (Payload für das [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk))
+mit eingebauter Weboberfläche auf Port **9479**.
+
+Beispiel: SnowRunner (`PPSA04930`) wird gestartet → GameAutoload schickt
+`SchneekettenMOD_vX.X.X.elf` an den ELF-Loader.
+
+## Was es macht
+
+- Erkennt laufende Spiele über `/mnt/sandbox/<TITLEID>_000` (prüft alle 0,5 s)
+- Regeln pro Title-ID: beliebig viele Payloads pro Spiel, mehrere Spiele möglich
+- Pfad darf eine `.elf` **oder ein Ordner** sein – dann wird die neueste `.elf` darin genommen
+  (z. B. `/data/pldmgr/payloads/SchneekettenMOD/`, bleibt nach Updates gültig)
+- Optionale Verzögerung pro Regel (ms); wird das Spiel vorher beendet, entfällt der Start
+- Optionale Port-Sperre: ist der Port schon belegt (Dienst läuft bereits), wird nicht erneut gestartet
+- Weboberfläche: laufende Spiele (mit „+ Regel“), Regeln bearbeiten, „Jetzt starten“ zum Testen, Protokoll
+- Auswahl der Payload-Ordner aus `/data/pldmgr/payloads/`
+- Update-Hinweis in der Oberfläche (vergleicht mit der Datei `VERSION` in diesem Repository)
+- Läuft dauerhaft, bis in der Oberfläche **Beenden** gedrückt wird
+
+## Einrichten
+
+1. `GameAutoload_vX.X.X.elf` (aus den Releases) in den Payload Manager kopieren
+   (`/data/pldmgr/payloads/GameAutoload/`, z. B. per `make deploy`)
+2. In **Payload Manager NG → Autoload** eintragen, damit es nach jedem Jailbreak mitstartet
+3. Im Browser `http://<PS5-IP>:9479/` öffnen, Spiel starten, bei „Laufende Spiele“ auf **+ Regel**
+4. Payload auswählen, **Speichern**
+
+## Dateien in `/data/GameAutoload/`
+
+| Datei | Inhalt |
+|---|---|
+| `rules.txt` | Regeln: `an\|TITLEID\|Name\|Pfad\|Verzögerung ms\|Port` (wird von der Oberfläche geschrieben) |
+| `loader.txt` | anderer Port des ELF-Loaders (Standard `9021`) |
+| `events.log` | Ereignisprotokoll |
+| `alive.txt` | Lebenszeichen bzw. „sauber …“ nach regulärem Ende |
+
+Beispiel `rules.txt`:
+
+```
+1|PPSA04930|SnowRunner|/data/pldmgr/payloads/SchneekettenMOD/|0|9478
+```
+
+## Bauen
+
+```sh
+export PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
+make                 # GameAutoload_v<Version>.elf
+make deploy          # per FTP in den Payload Manager (PS5_HOST=…)
+make test            # direkt an Port 9021 senden
+make host            # Linux-Testversion
+GAMEAUTOLOAD_BASE=/tmp/ga GAMEAUTOLOAD_SANDBOX=/tmp/sb ./GameAutoload.host
+```
+
+GitHub Actions baut bei jedem Push; ein Tag `v*` erstellt ein Release (als Beta markiert).
+
+## Hinweise
+
+- Der Start erfolgt, sobald das Spiel läuft – Payloads, die *vor* dem Laden der Spieldaten etwas
+  ändern müssen, sollten selbst dauerhaft laufen oder die Verzögerung 0 nutzen.
+- Beim Start von GameAutoload bereits laufende Spiele lösen nichts aus.

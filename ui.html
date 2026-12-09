@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="de"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GameAutoload (Beta)</title>
+<style>
+:root{--bg:#040a18;--card:#0c1933d9;--line:#1f3a6e;--blue:#2f8bff;--ice:#8fd3ff;--txt:#e8f1ff;--dim:#8ea6cf;--ok:#3ddc97;--warn:#ffb347;--bad:#ff5d6c}
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.45 system-ui,sans-serif;color:var(--txt);min-height:100vh;
+background:radial-gradient(1200px 600px at 85% -10%,#1b4fb066,transparent),radial-gradient(900px 500px at -10% 110%,#0aa3ff33,transparent),var(--bg)}
+main{max-width:1100px;margin:0 auto;padding:28px 20px 70px}
+header{display:flex;align-items:center;gap:18px;margin-bottom:22px;flex-wrap:wrap}
+header svg{width:64px;height:64px;filter:drop-shadow(0 0 16px #2f8bff99);flex:none}
+h1{margin:0;font-size:28px;letter-spacing:3px;font-weight:800}
+h1 span{color:var(--ice)}
+.beta{font-size:12px;letter-spacing:1px;padding:3px 8px;border-radius:6px;background:#3d97ff33;border:1px solid var(--blue);color:var(--ice);vertical-align:middle;margin-left:8px}
+.sub{color:var(--dim);font-size:14px}
+.right{margin-left:auto;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:16px}
+h2{margin:0 0 12px;font-size:15px;color:var(--ice);text-transform:uppercase;letter-spacing:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+button{font:inherit;color:#fff;background:#13254a;border:1px solid var(--line);border-radius:10px;padding:10px 16px;cursor:pointer}
+button.pri{background:linear-gradient(180deg,#3d97ff,#1e6fe0);border-color:#5aa8ff;font-weight:600}
+button.del{background:#3a1420;border-color:#6b2233}
+button.on{background:#0f3b2a;border-color:var(--ok)}
+button:hover{filter:brightness(1.15)}
+button:focus,input:focus{outline:3px solid var(--ice);outline-offset:2px}
+input[type=text]{font:inherit;color:var(--txt);background:#081229;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
+.rule{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:#081229aa}
+.rule.off{opacity:.6}
+.grid{display:grid;grid-template-columns:150px 1fr;gap:8px 12px;align-items:center;margin-top:10px}
+.grid label{color:var(--dim);font-size:14px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.dim{color:var(--dim);font-size:14px}
+.chip{display:inline-block;padding:6px 12px;border-radius:99px;border:1px solid var(--line);background:#0b1730;margin:0 6px 6px 0;font-size:15px}
+pre{margin:0;white-space:pre-wrap;font:13px/1.4 ui-monospace,monospace;color:var(--dim);max-height:260px;overflow:auto}
+a.upd{display:none;padding:8px 14px;border-radius:99px;background:#ffb34722;border:1px solid var(--warn);color:var(--warn);text-decoration:none;font-size:14px}
+#msg{min-height:22px;margin-top:8px}
+</style></head><body><main>
+<header>
+<svg viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8fd3ff"/><stop offset="1" stop-color="#1e6fe0"/></linearGradient></defs>
+<rect x="6" y="14" width="52" height="36" rx="12" fill="none" stroke="url(#g)" stroke-width="4"/>
+<path d="M26 24v16l14-8z" fill="url(#g)"/><circle cx="50" cy="14" r="8" fill="#040a18" stroke="url(#g)" stroke-width="3"/><path d="M50 9v5l3 2" stroke="#8fd3ff" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>
+<div><h1>GAME<span>AUTOLOAD</span><span class="beta">BETA</span></h1><div class="sub">Startet Payloads automatisch, sobald ein Spiel geöffnet wird · <span id="ver"></span></div></div>
+<div class="right"><a class="upd" id="upd" target="_blank"></a><button class="del" onclick="quit()">Beenden</button></div>
+</header>
+
+<div class="card"><h2>Laufende Spiele</h2><div id="running" class="dim">–</div></div>
+
+<div class="card"><h2>Regeln</h2>
+<div id="rules"></div>
+<div class="row"><button class="pri" onclick="add()">+ Regel hinzufügen</button><button onclick="save()">Speichern</button></div>
+<div id="msg" class="dim"></div>
+</div>
+
+<div class="card"><h2>Protokoll</h2><pre id="log"></pre></div>
+<div class="dim">ELF-Loader: 127.0.0.1:<span id="lp"></span> · Ein Ordner als Pfad nimmt immer die neueste .elf darin – so bleibt die Regel auch nach Updates gültig.</div>
+</main>
+<script>
+const REPO='DarthRidar/GameAutoload';
+const $=id=>document.getElementById(id);
+let S=null,R=[],dirty=false,updChecked=false,lastRules='';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function draw(){
+  $('rules').innerHTML=R.length?R.map((r,i)=>`<div class="rule${r.on?'':' off'}">
+   <div class="row"><b style="font-size:18px">${esc(r.name||r.title||'Neue Regel')}</b><span class="dim">${esc(r.title)}</span>
+   <span style="margin-left:auto" class="row"><button class="${r.on?'on':''}" onclick="tog(${i})">${r.on?'Aktiv':'Aus'}</button>
+   <button onclick="run(${i})">Jetzt starten</button><button class="del" onclick="delr(${i})">Löschen</button></span></div>
+   <div class="grid">
+    <label>Title-ID</label><input type="text" value="${esc(r.title)}" placeholder="PPSA04930" oninput="set(${i},'title',this.value.toUpperCase())">
+    <label>Name</label><input type="text" value="${esc(r.name)}" placeholder="SnowRunner" oninput="set(${i},'name',this.value)">
+    <label>Payload (.elf / Ordner)</label><input type="text" value="${esc(r.path)}" placeholder="/data/pldmgr/payloads/SchneekettenMOD/" oninput="set(${i},'path',this.value)">
+    <label></label><div>${(S.payloads||[]).map(p=>`<button class="chip" onclick="set(${i},'path','${esc(p)}');draw()">${esc(p.split('/').slice(-2)[0])}</button>`).join('')}
+      <div class="dim">${r.elf?'<span class="ok">✓ '+esc(r.elf)+'</span>':(r.path?'<span class="bad">✗ keine .elf gefunden (nach dem Speichern geprüft)</span>':'')}</div></div>
+    <label>Verzögerung (ms)</label><input type="text" value="${r.delay}" oninput="set(${i},'delay',parseInt(this.value)||0)">
+    <label>Nicht starten, wenn Port belegt</label><input type="text" value="${r.port||''}" placeholder="z. B. 9478 (leer = keine Prüfung)" oninput="set(${i},'port',parseInt(this.value)||0)">
+   </div></div>`).join(''):'<div class="dim">Noch keine Regeln.</div>';
+}
+function set(i,k,v){R[i][k]=v;dirty=true;$('msg').textContent='Ungespeicherte Änderungen';}
+function tog(i){R[i].on=R[i].on?0:1;dirty=true;draw();save();}
+function delr(i){if(!confirm('Regel löschen?'))return;R.splice(i,1);dirty=true;draw();save();}
+function add(title,name){R.push({on:1,title:title||'',name:name||'',path:'',delay:0,port:0,elf:''});dirty=true;draw();}
+async function save(){
+  const bad=R.find(r=>!/^[A-Z]{4}\d{5}$/.test(r.title)||!r.path.startsWith('/'));
+  if(bad){$('msg').innerHTML='<span class="bad">Jede Regel braucht eine Title-ID (z. B. PPSA04930) und einen Pfad, der mit / beginnt.</span>';return}
+  const txt=R.map(r=>[r.on?1:0,r.title,r.name,r.path,r.delay|0,r.port|0].map(x=>String(x).replace(/[|\n\r]/g,' ')).join('|')).join('\n')+'\n';
+  const j=await(await fetch('/api/rules',{method:'POST',body:txt})).json();
+  $('msg').innerHTML=j.ok?'<span class="ok">Gespeichert.</span>':'<span class="bad">'+esc(j.msg)+'</span>';
+  dirty=false;load(true);
+}
+async function run(i){if(dirty){await save()}await fetch('/api/run?i='+i,{method:'POST'});setTimeout(()=>load(false),800);}
+async function quit(){if(!confirm('GameAutoload beenden?'))return;try{await fetch('/api/quit',{method:'POST'});}catch(e){}$('msg').textContent='Beendet.';}
+function render(force){
+  $('ver').textContent='v'+S.version;$('lp').textContent=S.loader_port;
+  $('running').innerHTML=S.running.length?S.running.map(g=>`<span class="chip">${esc(g.name||g.title)} <span class="dim">${esc(g.title)}</span></span>`+
+    (R.some(r=>r.title===g.title)?'':`<button onclick="add('${esc(g.title)}','${esc(g.name)}')">+ Regel</button>`)).join(' '):'<span class="dim">Kein Spiel geöffnet</span>';
+  $('log').textContent=S.log.trim().split('\n').slice(-40).reverse().join('\n');
+  const js=JSON.stringify(S.rules)+JSON.stringify(S.payloads);
+  if(force||(!dirty&&js!==lastRules)){lastRules=js;R=S.rules.map(r=>({...r}));draw();}   /* nur neu zeichnen, wenn sich etwas geändert hat (Fokus bleibt) */
+}
+async function load(force){try{S=await(await fetch('/api/state')).json();render(force);checkUpdate();}catch(e){$('msg').textContent='Keine Verbindung';}}
+function vcmp(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++){const d=(x[i]||0)-(y[i]||0);if(d)return d}return 0}
+async function checkUpdate(){if(updChecked||!S)return;updChecked=true;
+  for(const br of['main','master']){try{const r=await fetch('https://raw.githubusercontent.com/'+REPO+'/'+br+'/VERSION',{cache:'no-store'});if(!r.ok)continue;
+    const v=(await r.text()).trim().replace(/^v/,'');if(!/^\d+(\.\d+)*$/.test(v))return;
+    if(vcmp(v,S.version)>0){const a=$('upd');a.textContent='Update verfügbar: v'+v;a.href='https://github.com/'+REPO+'/releases';a.style.display='inline-block'}return;}catch(e){}}}
+/* Steuerkreuz: Pfeiltasten springen zum nächsten Bedienelement in der Richtung */
+function nav(e){
+  const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!d)return;
+  const a=document.activeElement;
+  if(a&&a.tagName==='INPUT'&&d[0]&&a.value)return;
+  const els=[...document.querySelectorAll('button,input[type=text]')].filter(x=>!x.disabled&&x.offsetParent);
+  if(!els.length)return;
+  if(!a||!els.includes(a)){els[0].focus();e.preventDefault();return}
+  const r=a.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let best=null,bs=1e9;
+  for(const x of els){if(x===a)continue;const q=x.getBoundingClientRect(),dx=q.left+q.width/2-cx,dy=q.top+q.height/2-cy;
+    const along=dx*d[0]+dy*d[1],across=Math.abs(dx*d[1])+Math.abs(dy*d[0]);if(along<8)continue;
+    const s=along+across*(d[0]?4:1.5);if(s<bs){bs=s;best=x}}
+  if(best){best.focus();best.scrollIntoView({block:'nearest'});e.preventDefault()}
+}
+document.addEventListener('keydown',nav);
+load(true);setInterval(()=>load(false),3000);
+</script></body></html>
