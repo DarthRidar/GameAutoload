@@ -1145,9 +1145,22 @@ static void load_settings(void) {
   fclose(f);
 }
 
+/* laeuft gerade eine Vollbild-/Restore-Payload? (zwei gleichzeitig wuerden sich in der ShellUI stoeren) */
+static int browser_payload_running(void) {
+  int n = proc_list(g_procs, MAX_PROC);
+  for (int i = 0; i < n; i++)
+    if (!g_procs[i].zombie && !strncmp(g_procs[i].name, "web-browser-", 12)) return 1;
+  return 0;
+}
+
 /* Modus jetzt anwenden (g_lock gehalten). 0 = gesendet */
 static int apply_browser(const char *mode) {
   char elf[600], err[128];
+  if (strcmp(mode, "aus") && browser_payload_running()) {
+    snprintf(g_browser_last, sizeof g_browser_last, "laeuft");
+    ev("Browser-Ansicht: Vollbild-Payload laeuft noch, kein zweiter Start");
+    return -1;
+  }
   if (!strcmp(mode, "aus")) { snprintf(g_browser_last, sizeof g_browser_last, "aus"); return 0; }
   int full = !strcmp(mode, "vollbild");
   browser_elf(full, elf, sizeof elf);
@@ -1426,7 +1439,7 @@ int main(void) {
   load_rules();
   load_settings();
   install_wbf();
-  if (!strcmp(g_browser, "vollbild")) g_browser_due = now_ms() + 3000;
+  if (!strcmp(g_browser, "vollbild")) g_browser_due = now_ms() + 8000;   /* PS5 nach dem Autoload zur Ruhe kommen lassen */
   setsid();   /* eigene Sitzung: Signale an die Prozessgruppe des Starters erreichen uns nicht */
 
   /* Beim Start laufende Spiele nur merken, nicht ausloesen */

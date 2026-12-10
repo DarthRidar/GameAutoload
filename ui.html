@@ -213,7 +213,8 @@ function drawBrowser(){
    if(!fs||!rs)h+='<br>In Payload Manager NG als Quelle hinzufügen: <b>'+src+'</b>';}
   h+='<br>'+(S.browser==='vollbild'?'Vollbild wird bei jedem Start von GameAutoload automatisch angewendet.':S.browser==='normal'?'Normale Ansicht wird beim Umschalten angewendet.':'GameAutoload verändert die Browser-Ansicht nicht.');
   const M={'vollbild-ok':'Vollbild angewendet – Browser schließen und neu öffnen.','normal-ok':'Normale Ansicht angewendet – Browser schließen und neu öffnen.',
-    'fehlt-fullscreen':'web-browser-fullscreen.elf nicht gefunden.','fehlt-restore':'web-browser-restore.elf nicht gefunden.','aus':''};
+    'fehlt-fullscreen':'web-browser-fullscreen.elf nicht gefunden.','fehlt-restore':'web-browser-restore.elf nicht gefunden.','aus':'',
+    'laeuft':'Die Vollbild-Payload arbeitet noch – kurz warten und dann erneut wählen.'};
   const bm=S.browser_msg||'',bt=bm.startsWith('fehler:')?'Senden fehlgeschlagen: '+bm.slice(7):M[bm];
   if(bt)h+='<br><span style="color:'+(bm.includes('ok')?'var(--ice)':'var(--bad)')+'">'+esc(bt)+'</span>';
   h+='<br>Gilt für alle Seiten im PS5-Browser. Wirkt nach Schließen und erneutem Öffnen des Browsers.';
