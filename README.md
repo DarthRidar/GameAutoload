@@ -34,6 +34,24 @@ Beispiel: SnowRunner (`PPSA04930`) wird gestartet → GameAutoload schickt
 - Update-Hinweis in der Oberfläche (vergleicht mit der Datei `VERSION` in diesem Repository)
 - Läuft dauerhaft, bis in der Oberfläche **Beenden** gedrückt wird
 
+## Browser-Ansicht: Vollbild oder normal
+
+GameAutoload kann den PS5-Browser auf **Vollbild (1920×1080, ohne Rahmen)** umstellen – mit den Payloads von
+[owendswang/ps5-web-browser-fullscreen](https://github.com/owendswang/ps5-web-browser-fullscreen)
+(laut Projekt auf FW 13.60 getestet). Die Umstellung gilt für **alle** Seiten im Browser, also auch für die
+Kacheln von GameAutoload und SchneekettenMOD.
+
+1. In Payload Manager NG `https://github.com/owendswang/ps5-web-browser-fullscreen` als Quelle hinzufügen und
+   `web-browser-fullscreen.elf` sowie `web-browser-restore.elf` installieren.
+2. In der Oberfläche unter **Browser-Ansicht** wählen:
+   - **Vollbild** (Standard) – wird bei jedem Start von GameAutoload automatisch angewendet (nach einem Neustart der PS5 ist der Patch weg)
+   - **Normal** – schickt einmal `web-browser-restore.elf`
+   - **Nicht ändern** – GameAutoload fasst den Browser nicht an
+3. Den Browser schließen und neu öffnen – erst dann greift die Änderung.
+
+Die Oberfläche nutzt die volle Breite: auf dem Fernseher stehen Spiele nebeneinander, rechts Status,
+Browser-Ansicht und Protokoll; auf schmalen Bildschirmen wird alles untereinander angeordnet.
+
 ## Medien-Kachel auf der PS5
 
 Jedes Release enthält zusätzlich **`GameAutoload_PS5.pkg`** – eine Kachel für die PS5-Startseite
@@ -57,6 +75,7 @@ Die Kachel startet die Payload nicht selbst – GameAutoload muss laufen (Autolo
 | Datei | Inhalt |
 |---|---|
 | `rules.txt` | eine Zeile je Payload: `an\|TITLEID\|Name\|Pfad\|Verzögerung ms\|Port` – gleiche TITLEID = mehrere Payloads, Reihenfolge = Startreihenfolge |
+| `settings.txt` | `browser=vollbild\|normal\|aus` – Browser-Ansicht |
 | `loader.txt` | anderer Port des ELF-Loaders (Standard `9021`) |
 | `events.log` | Ereignisprotokoll |
 | `alive.txt` | Lebenszeichen bzw. „sauber …“ nach regulärem Ende |

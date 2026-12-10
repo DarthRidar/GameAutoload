@@ -8,7 +8,14 @@
 *{box-sizing:border-box}
 body{margin:0;font:17px/1.45 system-ui,sans-serif;color:var(--txt);min-height:100vh;
 background:radial-gradient(1200px 600px at 85% -10%,#1b4fb066,transparent),radial-gradient(900px 500px at -10% 110%,#0aa3ff33,transparent),var(--bg)}
-main{max-width:1100px;margin:0 auto;padding:28px 20px 70px}
+main{max-width:1840px;margin:0 auto;padding:28px 28px 60px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:18px;align-items:start}
+@media(max-width:1250px){.layout{grid-template-columns:minmax(0,1fr)}}
+#rules{display:grid;grid-template-columns:repeat(auto-fill,minmax(600px,1fr));gap:14px}
+@media(max-width:700px){#rules{grid-template-columns:minmax(0,1fr)}}
+#rules .rule{margin:0}
+.seg{display:flex;gap:0}.seg button{flex:1;border-radius:0}.seg button:first-child{border-radius:10px 0 0 10px}.seg button:last-child{border-radius:0 10px 10px 0}
+.seg button.sel{background:linear-gradient(180deg,#3d97ff,#1e6fe0);border-color:#5aa8ff;font-weight:600}
 header{display:flex;align-items:center;gap:18px;margin-bottom:22px;flex-wrap:wrap}
 header svg{width:72px;height:72px;filter:drop-shadow(0 0 16px #2f8bff99);flex:none}
 h1{margin:0;font-size:28px;letter-spacing:3px;font-weight:800}
@@ -28,7 +35,10 @@ button:focus,input:focus{outline:3px solid var(--ice);outline-offset:2px}
 input[type=text]{font:inherit;color:var(--txt);background:#081229;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
 .rule{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:#081229aa}
 .rule.off{opacity:.6}
-.prow{display:grid;grid-template-columns:28px 1fr 130px 110px auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #1f3a6e66}
+.prow{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px 10px;align-items:center;padding:10px 0;border-top:1px solid #1f3a6e66}
+.prow .num{grid-row:1/3}.prow .pmain{grid-column:2;grid-row:1}.prow>.row{grid-column:3;grid-row:1}
+.popts{grid-column:2/4;grid-row:2;display:flex;gap:16px;flex-wrap:wrap}
+.popts label.sm{flex-direction:row;align-items:center;gap:8px}.popts label.sm input{width:110px;padding:7px 10px}
 .prow.off{opacity:.55}.num{color:var(--ice);font-weight:700;text-align:center}
 .pmain{display:flex;flex-direction:column;gap:6px;min-width:0}
 .pmain .dim{overflow-wrap:anywhere}
@@ -37,7 +47,7 @@ label.sm input{width:100%}
 select{font:inherit;color:var(--txt);background:#081229;border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
 select:focus{outline:3px solid var(--ice);outline-offset:2px}
 button:disabled{opacity:.35;cursor:default}
-@media(max-width:760px){.prow{grid-template-columns:24px 1fr 1fr}.prow .pmain{grid-column:2/4}.prow>.row{grid-column:1/4}}
+@media(max-width:700px){.prow>.row{grid-column:2/4;grid-row:3}}
 .grid{display:grid;grid-template-columns:150px 1fr;gap:8px 12px;align-items:center;margin-top:10px}
 .grid label{color:var(--dim);font-size:14px}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.dim{color:var(--dim);font-size:14px}
@@ -52,7 +62,7 @@ button:disabled{opacity:.35;cursor:default}
 .gicon.sm{width:56px;height:56px;border-radius:10px;flex:none}
 .game small{color:var(--dim)}
 .ghead{display:flex;align-items:center;gap:12px}
-pre{margin:0;white-space:pre-wrap;font:13px/1.4 ui-monospace,monospace;color:var(--dim);max-height:260px;overflow:auto}
+pre{margin:0;white-space:pre-wrap;font:13px/1.4 ui-monospace,monospace;color:var(--dim);max-height:420px;overflow:auto}
 a.upd{display:none;padding:8px 14px;border-radius:99px;background:#ffb34722;border:1px solid var(--warn);color:var(--warn);text-decoration:none;font-size:14px}
 #msg{min-height:22px;margin-top:8px}
 </style></head><body><main>
@@ -68,17 +78,25 @@ a.upd{display:none;padding:8px 14px;border-radius:99px;background:#ffb34722;bord
 <div class="right"><a class="upd" id="upd" target="_blank"></a><button class="del" onclick="quit()">Beenden</button></div>
 </header>
 
-<div class="card"><h2>Laufende Spiele</h2><div id="running" class="dim">–</div></div>
-
+<div class="layout">
+<section>
 <div class="card"><h2>Spiele &amp; Payloads</h2>
 <div class="dim" style="margin:-4px 0 12px">Die Payloads starten in der angezeigten Reihenfolge, sobald das Spiel geöffnet wird (mind. 0,3 s Abstand). Verzögerung zählt ab Spielstart.</div>
 <div id="rules"></div>
-<div class="row"><button class="pri" onclick="openPick('')">+ Spiel hinzufügen</button><button onclick="save()">Speichern</button></div>
+<div class="row" style="margin-top:12px"><button class="pri" onclick="openPick('')">+ Spiel hinzufügen</button><button onclick="save()">Speichern</button></div>
 <div id="msg" class="dim"></div>
 </div>
-
+</section>
+<aside>
+<div class="card"><h2>Laufende Spiele</h2><div id="running" class="dim">–</div></div>
+<div class="card"><h2>Browser-Ansicht</h2>
+<div class="seg" id="bseg"><button data-m="vollbild" onclick="setBrowser('vollbild')">Vollbild</button><button data-m="normal" onclick="setBrowser('normal')">Normal</button><button data-m="aus" onclick="setBrowser('aus')">Nicht ändern</button></div>
+<div id="binfo" class="dim" style="margin-top:10px"></div>
+</div>
 <div class="card"><h2>Protokoll</h2><pre id="log"></pre></div>
 <div class="dim">ELF-Loader: 127.0.0.1:<span id="lp"></span> · Ein Ordner als Pfad nimmt immer die neueste .elf darin – so bleibt die Regel auch nach Updates gültig.</div>
+</aside>
+</div>
 </main>
 <div id="dlg"><div class="box"><div id="dtext"></div><input type="text" id="dinput" style="display:none;width:100%;margin-top:12px">
  <div class="row" style="margin-top:16px;justify-content:flex-end"><button id="dno">Abbrechen</button><button class="pri" id="dok">OK</button></div></div></div>
@@ -124,8 +142,8 @@ function draw(){
     <div class="pmain"><select onchange="selPl(${i},this.value)">${plOptions(r)}</select>
      ${custom?`<input type="text" value="${esc(r.path)}" placeholder="/data/… (.elf oder Ordner)" oninput="set(${i},'path',this.value)">`:''}
      <div class="dim">${elfInfo(r)}</div></div>
-    <label class="sm">Verzögerung ms<input type="text" value="${r.delay||0}" oninput="set(${i},'delay',parseInt(this.value)||0)"></label>
-    <label class="sm">Port-Sperre<input type="text" value="${r.port||''}" placeholder="–" oninput="set(${i},'port',parseInt(this.value)||0)"></label>
+    <div class="popts"><label class="sm">Verzögerung (ms)<input type="text" value="${r.delay||0}" oninput="set(${i},'delay',parseInt(this.value)||0)"></label>
+     <label class="sm">Port-Sperre<input type="text" value="${r.port||''}" placeholder="–" oninput="set(${i},'port',parseInt(this.value)||0)"></label></div>
     <span class="row"><button class="${r.on?'on':''}" onclick="tog(${i})">${r.on?'Aktiv':'Aus'}</button>
      <button onclick="mv(${i},-1)"${n?'':' disabled'} title="nach oben">▲</button><button onclick="mv(${i},1)"${n<g.rows.length-1?'':' disabled'} title="nach unten">▼</button>
      <button class="del" onclick="delr(${i})" title="Payload entfernen">✕</button></span></div>`}).join('')}
@@ -171,7 +189,22 @@ async function save(){
 async function runT(t){if(dirty){await save();if(dirty)return}const j=await(await fetch('/api/runtitle?t='+t,{method:'POST'})).json();
   $('msg').innerHTML=j.ok?'<span class="ok">Payloads werden gestartet …</span>':'<span class="bad">Keine aktive Payload für dieses Spiel.</span>';setTimeout(()=>load(false),1500);}
 async function quit(){if(!await ask('GameAutoload beenden? Spiele lösen dann keine Payloads mehr aus.',{ok:'Beenden'}))return;try{await fetch('/api/quit',{method:'POST'});}catch(e){}$('msg').textContent='Beendet.';}
+function drawBrowser(){
+  document.querySelectorAll('#bseg button').forEach(b=>b.classList.toggle('sel',b.dataset.m===S.browser));
+  const fs=S.browser_fs,rs=S.browser_rs,src='https://github.com/owendswang/ps5-web-browser-fullscreen';
+  let h=(fs?'<span class="ok">✓ '+esc(fs.split('/').pop())+'</span>':'<span class="bad">✗ web-browser-fullscreen.elf fehlt</span>')+' · '+
+        (rs?'<span class="ok">✓ '+esc(rs.split('/').pop())+'</span>':'<span class="bad">✗ web-browser-restore.elf fehlt</span>');
+  if(!fs||!rs)h+='<br>In Payload Manager NG als Quelle hinzufügen: <b>'+src+'</b>';
+  h+='<br>'+(S.browser==='vollbild'?'Vollbild wird bei jedem Start von GameAutoload automatisch angewendet.':S.browser==='normal'?'Normale Ansicht wird beim Umschalten angewendet.':'GameAutoload verändert die Browser-Ansicht nicht.');
+  const M={'vollbild-ok':'Vollbild angewendet – Browser schließen und neu öffnen.','normal-ok':'Normale Ansicht angewendet – Browser schließen und neu öffnen.',
+    'fehlt-fullscreen':'web-browser-fullscreen.elf nicht gefunden.','fehlt-restore':'web-browser-restore.elf nicht gefunden.','aus':''};
+  const bm=S.browser_msg||'',bt=bm.startsWith('fehler:')?'Senden fehlgeschlagen: '+bm.slice(7):M[bm];
+  if(bt)h+='<br><span style="color:'+(bm.includes('ok')?'var(--ice)':'var(--bad)')+'">'+esc(bt)+'</span>';
+  h+='<br>Gilt für alle Seiten im PS5-Browser. Wirkt nach Schließen und erneutem Öffnen des Browsers.';
+  $('binfo').innerHTML=h;}
+async function setBrowser(m){S.browser=m;drawBrowser();try{await fetch('/api/browser?mode='+m,{method:'POST'})}catch(e){}load(false);}
 function render(force){
+  drawBrowser();
   $('ver').textContent='v'+S.version;$('lp').textContent=S.loader_port;
   $('running').innerHTML=S.running.length?S.running.map(g=>`<span class="chip">${esc(g.name||g.title)} <span class="dim">${esc(g.title)}</span></span>`+
     (R.some(r=>r.title===g.title)?'':`<button onclick="add('${esc(g.title)}','${esc(g.name)}')">+ Spiel hinzufügen</button>`)).join(' '):'<span class="dim">Kein Spiel geöffnet</span>';

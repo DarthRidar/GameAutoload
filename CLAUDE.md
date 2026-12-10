@@ -27,6 +27,9 @@ In C-Kommentaren und Benachrichtigungen ohne Umlaute schreiben (ae/oe/ue), in HT
 - Steuerkreuz-Navigation (`nav()`), damit die Seite im PS5-Browser mit dem Controller bedienbar ist.
 - Update-Hinweis: vergleicht mit `VERSION` auf `raw.githubusercontent.com/DarthRidar/<Repo>/main/VERSION`.
 - **Beta**-Kennzeichnung in Titel, UI, README und Releases.
+- Layout für den Fernseher: volle Breite (max. ~1840 px), Inhalte nebeneinander (Karten-Raster, Seitenleiste),
+  unter ~1250 px untereinander. Nicht alles hochkant stapeln.
+- Texte mit Umlauten erzeugt die Oberfläche; der C-Dienst liefert für Meldungen an die UI Kürzel.
 - Keine `confirm`/`prompt`/`alert` – der PS5-Browser unterdrückt sie teils; eigene Dialoge (`ask()`) verwenden.
 - Medien-Kachel: `tile/param.json` (eigene Titel-ID, `deeplinkUri` = `http://127.0.0.1:<Port>/`) + `tile/icon0.png` (512×512,
   Quelle `icon.svg`); die CI baut daraus mit kvnhrt/ps5-browser-app `<Name>_PS5.pkg` und hängt es an jedes Release.
