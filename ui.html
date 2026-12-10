@@ -2,6 +2,7 @@
 <html lang="de"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>GameAutoload (Beta)</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"%3E %3Cdefs%3E %3CradialGradient id="bg" cx="50%25" cy="35%25" r="80%25"%3E%3Cstop offset="0" stop-color="#17408f"/%3E%3Cstop offset="0.55" stop-color="#0a1c44"/%3E%3Cstop offset="1" stop-color="#030816"/%3E%3C/radialGradient%3E %3ClinearGradient id="g" x1="0" y1="0" x2="1" y2="1"%3E%3Cstop offset="0" stop-color="#d6f1ff"/%3E%3Cstop offset="0.5" stop-color="#6fc3ff"/%3E%3Cstop offset="1" stop-color="#1b63d6"/%3E%3C/linearGradient%3E %3ClinearGradient id="pad" x1="0" y1="0" x2="0" y2="1"%3E%3Cstop offset="0" stop-color="#2f7fe8"/%3E%3Cstop offset="1" stop-color="#0f3f99"/%3E%3C/linearGradient%3E %3CradialGradient id="glow" cx="50%25" cy="50%25" r="50%25"%3E%3Cstop offset="0" stop-color="#3d97ff" stop-opacity="0.45"/%3E%3Cstop offset="1" stop-color="#3d97ff" stop-opacity="0"/%3E%3C/radialGradient%3E %3CclipPath id="r"%3E%3Crect width="512" height="512" rx="72"/%3E%3C/clipPath%3E %3C/defs%3E %3Cg clip-path="url(#r)"%3E %3Crect width="512" height="512" rx="72" fill="url(#bg)"/%3E %3Ccircle cx="256" cy="222" r="215" fill="url(#glow)"/%3E %3Cpath d="M0 512 V452 L120 410 L256 438 L392 410 L512 452 V512Z" fill="#061330"/%3E %3Ccircle cx="256" cy="222" r="172" fill="#061330" opacity="0.85"/%3E %3Cpath d="M 361.9 116.1 A 150 150 0 1 0 403.7 246" fill="none" stroke="url(#g)" stroke-width="28" stroke-linecap="round"/%3E %3Cpath d="M 380 84 L 330 134 L 396 150 Z" fill="#8fd3ff" stroke="#8fd3ff" stroke-width="10" stroke-linejoin="round"/%3E %3Cg transform="translate(256 236) scale(0.78) translate(-256 -236)"%3E %3Cpath d="M186 176 H326 C356 176 378 194 386 222 L410 304 C418 334 386 356 362 336 L326 300 H186 L150 336 C126 356 94 334 102 304 L126 222 C134 194 156 176 186 176 Z" fill="url(#pad)" stroke="url(#g)" stroke-width="12" stroke-linejoin="round"/%3E %3Cpath d="M176 214 v52 M150 240 h52" stroke="#d6f1ff" stroke-width="18" stroke-linecap="round"/%3E %3Cpath d="M318 210 L362 238 L318 266 Z" fill="#d6f1ff" stroke="#d6f1ff" stroke-width="8" stroke-linejoin="round"/%3E %3Ccircle cx="236" cy="276" r="13" fill="#061330"/%3E%3Ccircle cx="276" cy="276" r="13" fill="#061330"/%3E %3C/g%3E %3C/g%3E %3C/svg%3E ">
 <style>
 :root{--bg:#040a18;--card:#0c1933d9;--line:#1f3a6e;--blue:#2f8bff;--ice:#8fd3ff;--txt:#e8f1ff;--dim:#8ea6cf;--ok:#3ddc97;--warn:#ffb347;--bad:#ff5d6c}
 *{box-sizing:border-box}
@@ -9,7 +10,7 @@ body{margin:0;font:17px/1.45 system-ui,sans-serif;color:var(--txt);min-height:10
 background:radial-gradient(1200px 600px at 85% -10%,#1b4fb066,transparent),radial-gradient(900px 500px at -10% 110%,#0aa3ff33,transparent),var(--bg)}
 main{max-width:1100px;margin:0 auto;padding:28px 20px 70px}
 header{display:flex;align-items:center;gap:18px;margin-bottom:22px;flex-wrap:wrap}
-header svg{width:64px;height:64px;filter:drop-shadow(0 0 16px #2f8bff99);flex:none}
+header svg{width:72px;height:72px;filter:drop-shadow(0 0 16px #2f8bff99);flex:none}
 h1{margin:0;font-size:28px;letter-spacing:3px;font-weight:800}
 h1 span{color:var(--ice)}
 .beta{font-size:12px;letter-spacing:1px;padding:3px 8px;border-radius:6px;background:#3d97ff33;border:1px solid var(--blue);color:var(--ice);vertical-align:middle;margin-left:8px}
@@ -41,6 +42,8 @@ button:disabled{opacity:.35;cursor:default}
 .grid label{color:var(--dim);font-size:14px}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.dim{color:var(--dim);font-size:14px}
 .chip{display:inline-block;padding:6px 12px;border-radius:99px;border:1px solid var(--line);background:#0b1730;margin:0 6px 6px 0;font-size:15px}
+#dlg{display:none;position:fixed;inset:0;background:#020611d9;z-index:20;align-items:center;justify-content:center;padding:20px}
+#dlg .box{background:#0c1933;border:1px solid var(--blue);border-radius:16px;padding:22px;max-width:520px;width:100%;box-shadow:0 0 40px #2f8bff55}
 #picker{display:none;position:fixed;inset:0;background:var(--bg);z-index:10;overflow:auto;padding:28px 20px}
 #picker .in{max-width:1100px;margin:0 auto}
 .games{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:14px}
@@ -54,9 +57,13 @@ a.upd{display:none;padding:8px 14px;border-radius:99px;background:#ffb34722;bord
 #msg{min-height:22px;margin-top:8px}
 </style></head><body><main>
 <header>
-<svg viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8fd3ff"/><stop offset="1" stop-color="#1e6fe0"/></linearGradient></defs>
-<rect x="6" y="14" width="52" height="36" rx="12" fill="none" stroke="url(#g)" stroke-width="4"/>
-<path d="M26 24v16l14-8z" fill="url(#g)"/><circle cx="50" cy="14" r="8" fill="#040a18" stroke="url(#g)" stroke-width="3"/><path d="M50 9v5l3 2" stroke="#8fd3ff" stroke-width="2.5" fill="none" stroke-linecap="round"/></svg>
+<svg viewBox="70 40 372 372" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d6f1ff"/><stop offset="0.5" stop-color="#6fc3ff"/><stop offset="1" stop-color="#1b63d6"/></linearGradient>
+<linearGradient id="lp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f7fe8"/><stop offset="1" stop-color="#0f3f99"/></linearGradient></defs>
+<path d="M 361.9 116.1 A 150 150 0 1 0 403.7 246" fill="none" stroke="url(#lg)" stroke-width="28" stroke-linecap="round"/>
+<path d="M 380 84 L 330 134 L 396 150 Z" fill="#8fd3ff" stroke="#8fd3ff" stroke-width="10" stroke-linejoin="round"/>
+<g transform="translate(256 236) scale(0.78) translate(-256 -236)"><path d="M186 176 H326 C356 176 378 194 386 222 L410 304 C418 334 386 356 362 336 L326 300 H186 L150 336 C126 356 94 334 102 304 L126 222 C134 194 156 176 186 176 Z" fill="url(#lp)" stroke="url(#lg)" stroke-width="12" stroke-linejoin="round"/>
+<path d="M176 214 v52 M150 240 h52" stroke="#d6f1ff" stroke-width="18" stroke-linecap="round"/><path d="M318 210 L362 238 L318 266 Z" fill="#d6f1ff" stroke="#d6f1ff" stroke-width="8" stroke-linejoin="round"/>
+<circle cx="236" cy="276" r="13" fill="#061330"/><circle cx="276" cy="276" r="13" fill="#061330"/></g></svg>
 <div><h1>GAME<span>AUTOLOAD</span><span class="beta">BETA</span></h1><div class="sub">Startet Payloads automatisch, sobald ein Spiel geöffnet wird · <span id="ver"></span></div></div>
 <div class="right"><a class="upd" id="upd" target="_blank"></a><button class="del" onclick="quit()">Beenden</button></div>
 </header>
@@ -73,6 +80,8 @@ a.upd{display:none;padding:8px 14px;border-radius:99px;background:#ffb34722;bord
 <div class="card"><h2>Protokoll</h2><pre id="log"></pre></div>
 <div class="dim">ELF-Loader: 127.0.0.1:<span id="lp"></span> · Ein Ordner als Pfad nimmt immer die neueste .elf darin – so bleibt die Regel auch nach Updates gültig.</div>
 </main>
+<div id="dlg"><div class="box"><div id="dtext"></div><input type="text" id="dinput" style="display:none;width:100%;margin-top:12px">
+ <div class="row" style="margin-top:16px;justify-content:flex-end"><button id="dno">Abbrechen</button><button class="pri" id="dok">OK</button></div></div></div>
 <div id="picker"><div class="in">
  <div class="row"><h2 style="margin:0">Spiel auswählen</h2><span class="dim" id="pcount"></span>
   <span style="margin-left:auto" class="row"><button onclick="loadGames(true)">Neu einlesen</button><button onclick="manual()">Title-ID manuell</button><button class="del" onclick="closePick()">Abbrechen</button></span></div>
@@ -82,6 +91,15 @@ a.upd{display:none;padding:8px 14px;border-radius:99px;background:#ffb34722;bord
 <script>
 const REPO='DarthRidar/GameAutoload';
 const $=id=>document.getElementById(id);
+/* Eigene Dialoge statt confirm/prompt/alert – die unterdrückt der PS5-Browser teils; mit Steuerkreuz bedienbar */
+function ask(text,{input=false,value='',ok='OK',cancel=true}={}){return new Promise(res=>{
+  $('dtext').textContent=text;const inp=$('dinput');inp.style.display=input?'block':'none';inp.value=value;
+  $('dno').style.display=cancel?'':'none';$('dok').textContent=ok;$('dlg').style.display='flex';
+  const done=v=>{$('dlg').style.display='none';$('dok').onclick=$('dno').onclick=inp.onkeydown=null;res(v)};
+  $('dok').onclick=()=>done(input?inp.value:true);$('dno').onclick=()=>done(input?null:false);
+  inp.onkeydown=e=>{if(e.key==='Enter')done(inp.value)};
+  setTimeout(()=>(input?inp:$('dok')).focus(),30);});}
+const info=t=>ask(t,{cancel:false});
 let S=null,R=[],dirty=false,updChecked=false,lastRules='';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* Regeln: eine Zeile je Payload (rules.txt). Die Oberfläche fasst sie je Spiel zu einer Karte zusammen;
@@ -118,8 +136,8 @@ function set(i,k,v){R[i][k]=v;dirty=true;$('msg').textContent='Ungespeicherte Ä
 function selPl(i,v){if(v==='custom'){R[i].custom=1;R[i].path=R[i].path||'';}else if(v===''){R[i].path='';R[i].custom=0}else{const p=S.payloads[+v];R[i].path=p.path;R[i].elf=p.elf;R[i].custom=0}
   R[i].saved=0;dirty=true;$('msg').textContent='Ungespeicherte Änderungen';draw();}
 function tog(i){R[i].on=R[i].on?0:1;dirty=true;draw();save();}
-function delr(i){if(!confirm('Diese Payload aus dem Spiel entfernen?'))return;R.splice(i,1);dirty=true;draw();save();}
-function delG(t){if(!confirm('Spiel mit allen Payloads entfernen?'))return;R=R.filter(r=>r.title!==t);dirty=true;draw();save();}
+async function delr(i){if(!await ask('Diese Payload aus dem Spiel entfernen?',{ok:'Entfernen'}))return;R.splice(i,1);dirty=true;draw();save();}
+async function delG(t){if(!await ask('Spiel mit allen Payloads entfernen?',{ok:'Entfernen'}))return;R=R.filter(r=>r.title!==t);dirty=true;draw();save();}
 function mv(i,d){const t=R[i].title;let j=i+d;while(j>=0&&j<R.length&&R[j].title!==t)j+=d;if(j<0||j>=R.length)return;[R[i],R[j]]=[R[j],R[i]];dirty=true;draw();save();}
 function addPl(t){const g=R.find(r=>r.title===t);const n={on:1,title:t,name:g?g.name:t,path:'',delay:0,port:0,elf:''};
   let last=-1;R.forEach((r,k)=>{if(r.title===t)last=k});R.splice(last+1,0,n);dirty=true;draw();$('msg').textContent='Payload auswählen und speichern';}
@@ -135,12 +153,13 @@ function drawGames(){if(!G)return;const q=$('psearch').value.toLowerCase();
     '<span class="dim">Keine Spiele gefunden. Über „Title-ID manuell“ kannst du eine eintragen.</span>';}
 function openPick(t){pickFor=t||'';$('picker').style.display='block';$('psearch').value='';if(!G)loadGames(false);else drawGames();setTimeout(()=>$('psearch').focus(),50);}
 function closePick(){$('picker').style.display='none';}
-function setGame(t,n){if(!pickFor){add(t,n)}else{if(t!==pickFor&&R.some(r=>r.title===t)){alert('Für dieses Spiel gibt es schon eine Karte.');return}
+function setGame(t,n){if(!pickFor){add(t,n)}else{if(t!==pickFor&&R.some(r=>r.title===t)){info('Für dieses Spiel gibt es schon eine Karte.');return}
     R.forEach(r=>{if(r.title===pickFor){r.title=t;r.name=n}});dirty=true;draw();}
   closePick();$('msg').textContent='Spiel gewählt – jetzt Payload auswählen und speichern';}
 function pick(t){const g=G.find(x=>x.title===t);setGame(t,g?g.name:t);}
-function manual(){const t=(prompt('Title-ID (z. B. PPSA04930)')||'').trim().toUpperCase();if(!t)return;
-  if(!/^[A-Z]{4}\d{5}$/.test(t)){alert('Ungültige Title-ID');return}const n=(prompt('Name',t)||t).trim();setGame(t,n);}
+async function manual(){const t=((await ask('Title-ID (z. B. PPSA04930)',{input:true}))||'').trim().toUpperCase();if(!t)return;
+  if(!/^[A-Z]{4}\d{5}$/.test(t)){info('Ungültige Title-ID – Format: 4 Buchstaben + 5 Ziffern, z. B. PPSA04930');return}
+  const n=((await ask('Name des Spiels',{input:true,value:t}))||t).trim();setGame(t,n);}
 async function save(){
   const bad=R.find(r=>!/^[A-Z]{4}\d{5}$/.test(r.title)||!r.path.startsWith('/'));
   if(bad){$('msg').innerHTML='<span class="bad">Bei „'+esc(bad.name||bad.title)+'“ fehlt noch eine Payload (oder der Pfad beginnt nicht mit /).</span>';return}
@@ -151,7 +170,7 @@ async function save(){
 }
 async function runT(t){if(dirty){await save();if(dirty)return}const j=await(await fetch('/api/runtitle?t='+t,{method:'POST'})).json();
   $('msg').innerHTML=j.ok?'<span class="ok">Payloads werden gestartet …</span>':'<span class="bad">Keine aktive Payload für dieses Spiel.</span>';setTimeout(()=>load(false),1500);}
-async function quit(){if(!confirm('GameAutoload beenden?'))return;try{await fetch('/api/quit',{method:'POST'});}catch(e){}$('msg').textContent='Beendet.';}
+async function quit(){if(!await ask('GameAutoload beenden? Spiele lösen dann keine Payloads mehr aus.',{ok:'Beenden'}))return;try{await fetch('/api/quit',{method:'POST'});}catch(e){}$('msg').textContent='Beendet.';}
 function render(force){
   $('ver').textContent='v'+S.version;$('lp').textContent=S.loader_port;
   $('running').innerHTML=S.running.length?S.running.map(g=>`<span class="chip">${esc(g.name||g.title)} <span class="dim">${esc(g.title)}</span></span>`+
@@ -171,7 +190,7 @@ function nav(e){
   const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!d)return;
   const a=document.activeElement;
   if(a&&a.tagName==='INPUT'&&d[0]&&a.value)return;
-  const root=$('picker').style.display==='block'?$('picker'):document.querySelector('main');
+  const root=$('dlg').style.display==='flex'?$('dlg'):$('picker').style.display==='block'?$('picker'):document.querySelector('main');
   const els=[...root.querySelectorAll('button:not(:disabled),input[type=text],select')].filter(x=>!x.disabled&&x.offsetParent);
   if(!els.length)return;
   if(!a||!els.includes(a)){els[0].focus();e.preventDefault();return}
@@ -181,6 +200,7 @@ function nav(e){
     const s=along+across*(d[0]?4:1.5);if(s<bs){bs=s;best=x}}
   if(best){best.focus();best.scrollIntoView({block:'nearest'});e.preventDefault()}
 }
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('picker').style.display==='block'){closePick();return}nav(e)});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('dlg').style.display==='flex'){$('dno').style.display!=='none'?$('dno').click():$('dok').click();return}
+  if($('picker').style.display==='block'){closePick();return}}nav(e)});
 load(true);setInterval(()=>load(false),3000);
 </script></body></html>

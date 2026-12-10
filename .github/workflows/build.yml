@@ -29,6 +29,19 @@ jobs:
           sudo mkdir -p /opt/ps5sdk
           sudo unzip -q -o ps5-payload-sdk.zip -d /opt/ps5sdk
 
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Medien-Kachel (PKG) bauen
+        run: |
+          git clone --depth 1 https://github.com/kvnhrt/ps5-browser-app /tmp/pkgsrc
+          cp tile/param.json /tmp/pkgsrc/assets/param.json
+          cp tile/icon0.png  /tmp/pkgsrc/assets/icon0.png
+          make -C /tmp/pkgsrc pkg
+          cp /tmp/pkgsrc/build/*.pkg GameAutoload_PS5.pkg
+          ls -l GameAutoload_PS5.pkg
+
       - name: Host-Version bauen (Compiler-Check)
         run: make host
 
@@ -43,7 +56,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: elf
-          path: GameAutoload_v*.elf*
+          path: |
+            GameAutoload_v*.elf*
+            GameAutoload_PS5.pkg
 
       - name: Pruefen, ob es das Release schon gibt
         id: rel
@@ -71,6 +86,7 @@ jobs:
           files: |
             GameAutoload_v*.elf
             GameAutoload_v*.elf.json
+            GameAutoload_PS5.pkg
           generate_release_notes: true
           body: |
             **Beta-Version.** GameAutoload befindet sich in der Entwicklung und kann Fehler enthalten.

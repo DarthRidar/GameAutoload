@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+<defs>
+<radialGradient id="bg" cx="50%" cy="35%" r="80%"><stop offset="0" stop-color="#17408f"/><stop offset="0.55" stop-color="#0a1c44"/><stop offset="1" stop-color="#030816"/></radialGradient>
+<linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d6f1ff"/><stop offset="0.5" stop-color="#6fc3ff"/><stop offset="1" stop-color="#1b63d6"/></linearGradient>
+<linearGradient id="pad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f7fe8"/><stop offset="1" stop-color="#0f3f99"/></linearGradient>
+<radialGradient id="glow" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="#3d97ff" stop-opacity="0.45"/><stop offset="1" stop-color="#3d97ff" stop-opacity="0"/></radialGradient>
+<clipPath id="r"><rect width="512" height="512" rx="72"/></clipPath>
+</defs>
+<g clip-path="url(#r)">
+<rect width="512" height="512" rx="72" fill="url(#bg)"/>
+<circle cx="256" cy="222" r="215" fill="url(#glow)"/>
+<path d="M0 512 V452 L120 410 L256 438 L392 410 L512 452 V512Z" fill="#061330"/>
+<circle cx="256" cy="222" r="172" fill="#061330" opacity="0.85"/>
+<!-- Auto-Start-Ring: Bogen mit Pfeilspitze -->
+<path d="M 361.9 116.1 A 150 150 0 1 0 403.7 246" fill="none" stroke="url(#g)" stroke-width="28" stroke-linecap="round"/>
+<path d="M 380 84 L 330 134 L 396 150 Z" fill="#8fd3ff" stroke="#8fd3ff" stroke-width="10" stroke-linejoin="round"/>
+<!-- Controller -->
+<g transform="translate(256 236) scale(0.78) translate(-256 -236)">
+<path d="M186 176 H326 C356 176 378 194 386 222 L410 304 C418 334 386 356 362 336 L326 300 H186 L150 336 C126 356 94 334 102 304 L126 222 C134 194 156 176 186 176 Z"
+ fill="url(#pad)" stroke="url(#g)" stroke-width="12" stroke-linejoin="round"/>
+<path d="M176 214 v52 M150 240 h52" stroke="#d6f1ff" stroke-width="18" stroke-linecap="round"/>
+<path d="M318 210 L362 238 L318 266 Z" fill="#d6f1ff" stroke="#d6f1ff" stroke-width="8" stroke-linejoin="round"/>
+<circle cx="236" cy="276" r="13" fill="#061330"/><circle cx="276" cy="276" r="13" fill="#061330"/>
+</g>
+</g>
+<text x="256" y="484" text-anchor="middle" font-family="DejaVu Sans,Arial,sans-serif" font-weight="bold" font-size="40" letter-spacing="1" fill="#d6f1ff">Game<tspan fill="#6fc3ff">Autoload</tspan></text>
+</svg>

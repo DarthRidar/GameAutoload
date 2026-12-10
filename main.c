@@ -7,7 +7,8 @@
  * das Spiel. Fuer jede passende Regel wird die ELF-Datei an den ELF-Loader
  * (127.0.0.1:9021) geschickt – optional mit Verzoegerung.
  *
- * Oberflaeche:  http://<PS5-IP>:9479/  (Spielauswahl liest /user/appmeta und /user/app aus)
+ * Oberflaeche:  http://<PS5-IP>:9479/ bzw. Medien-Kachel GAAL00001 (tile/, PKG aus der CI);
+ *               die Spielauswahl liest /user/appmeta und /user/app aus
  *
  * Dateien in /data/GameAutoload/:
  *   rules.txt      Regeln, eine Zeile je Payload:  an|TITLEID|Name|Pfad|Verzoegerung ms|Port

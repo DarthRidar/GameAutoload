@@ -1,5 +1,7 @@
 # GameAutoload  `BETA`
 
+<img src="tile/icon0.png" width="160" alt="GameAutoload-Symbol">
+
 > **Beta-Software.** In Entwicklung, kann Fehler enthalten. Nutzung auf eigene Gefahr.
 
 Startet Payloads auf einer gejailbreakten **PS5** automatisch, sobald ein bestimmtes Spiel geöffnet wird.
@@ -32,12 +34,22 @@ Beispiel: SnowRunner (`PPSA04930`) wird gestartet → GameAutoload schickt
 - Update-Hinweis in der Oberfläche (vergleicht mit der Datei `VERSION` in diesem Repository)
 - Läuft dauerhaft, bis in der Oberfläche **Beenden** gedrückt wird
 
+## Medien-Kachel auf der PS5
+
+Jedes Release enthält zusätzlich **`GameAutoload_PS5.pkg`** – eine Kachel für die PS5-Startseite
+(Bereich **Medien**, Titel-ID `GAAL00001`). Sie öffnet im PS5-Browser `http://127.0.0.1:9479/`,
+also die Oberfläche von GameAutoload direkt auf der Konsole, bedienbar mit dem Controller
+(Steuerkreuz + ✕). Das PKG muss nur einmal installiert werden (z. B. über PS5Upload oder einen
+PKG-Installer); bei Updates von GameAutoload bleibt die Kachel gleich.
+
+Die Kachel startet die Payload nicht selbst – GameAutoload muss laufen (Autoload im Payload Manager NG).
+
 ## Einrichten
 
 1. `GameAutoload_vX.X.X.elf` (aus den Releases) in den Payload Manager kopieren
    (`/data/pldmgr/payloads/GameAutoload/`, z. B. per `make deploy`)
 2. In **Payload Manager NG → Autoload** eintragen, damit es nach jedem Jailbreak mitstartet
-3. Im Browser `http://<PS5-IP>:9479/` öffnen, **+ Spiel hinzufügen** und das Spiel aus der Liste wählen
+3. Auf der PS5 die Kachel **GameAutoload** (Medien) öffnen oder im Browser `http://<PS5-IP>:9479/`, **+ Spiel hinzufügen** und das Spiel aus der Liste wählen
 4. Payload auswählen, mit **+ Payload** weitere hinzufügen, **Speichern**
 
 ## Dateien in `/data/GameAutoload/`
@@ -67,7 +79,7 @@ GAMEAUTOLOAD_BASE=/tmp/ga GAMEAUTOLOAD_SANDBOX=/tmp/sb ./GameAutoload.host
 ```
 
 GitHub Actions baut bei jedem Push. Gibt es zur Version in `VERSION` noch kein Release, wird automatisch
-ein Release `vX.Y.Z (Beta)` mit `.elf` und `.elf.json` erstellt und als *Latest* markiert
+ein Release `vX.Y.Z (Beta)` mit `.elf`, `.elf.json` und der Kachel `GameAutoload_PS5.pkg` erstellt und als *Latest* markiert
 (kein Pre-Release, sonst sieht Payload Manager NG es nicht). Neue Version = `VERSION` erhöhen und pushen.
 
 ## Hinweise
