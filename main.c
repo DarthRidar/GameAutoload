@@ -218,7 +218,7 @@ static void load_rules(void) {
   FILE *f = fopen(g_rules_path, "r");
   g_nrules = 0;
   if (!f) return;
-  char buf[32768];
+  static char buf[32768];
   size_t n = fread(buf, 1, sizeof buf - 1, f);
   fclose(f);
   buf[n] = 0;
@@ -226,7 +226,7 @@ static void load_rules(void) {
 }
 
 static int save_rules(void) {
-  char buf[32768];
+  static char buf[32768];
   size_t o = (size_t)snprintf(buf, sizeof buf,
     "# GameAutoload-Regeln: an|TITLEID|Name|Pfad (.elf oder Ordner)|Verzoegerung ms|Port (0 = keine Pruefung)\n");
   for (int i = 0; i < g_nrules && o < sizeof buf; i++) {
@@ -286,7 +286,7 @@ static int send_elf(const char *elf, char *err, size_t en) {
   if (fd < 0) { snprintf(err, en, "Datei nicht lesbar"); return -1; }
   int s = tcp_connect_local(g_loader_port);
   if (s < 0) { close(fd); snprintf(err, en, "ELF-Loader auf Port %d nicht erreichbar", g_loader_port); return -1; }
-  char buf[65536];
+  static char buf[65536];
   ssize_t r;
   int rc = 0;
   while ((r = read(fd, buf, sizeof buf)) > 0) {
@@ -420,7 +420,7 @@ static void title_name(const char *tid, char *out, size_t n) {
   static const char *dirs[] = { "/system_data/priv/appmeta", "/user/appmeta" };
   out[0] = 0;
   for (int i = 0; i < 2 && !out[0]; i++) {
-    char p[1200], buf[16384];
+    static char p[1200], buf[16384];
     snprintf(p, sizeof p, "%s/%s/param.json", dirs[i], tid);
     FILE *f = fopen(p, "r");
     if (!f) continue;
@@ -476,7 +476,7 @@ static void api_state(sb_t *b) {
   }
   sb_add(b, "],\"log\":", 8);
   /* letzte Zeilen aus events.log */
-  char p[320], buf[6000];
+  static char p[320], buf[6000];
   snprintf(p, sizeof p, "%s/events.log", g_base);
   FILE *f = fopen(p, "r");
   size_t l = 0;
@@ -508,7 +508,7 @@ static void reply(int fd, const char *status, const char *type, const char *body
 static void reply_json(int fd, const char *j) { reply(fd, "200 OK", "application/json; charset=utf-8", j, strlen(j)); }
 
 static void handle(int fd) {
-  char req[40000];
+  static char req[40000];
   size_t got = 0;
   long long t0 = now_ms();
   char *hend = NULL;
@@ -613,7 +613,7 @@ int main(void) {
   signal(SIGPIPE, SIG_IGN);
 
   int srv = http_listen(port);
-  if (srv < 0) { notify("Laeuft bereits. Oberflaeche: http://<PS5-IP>:%d", port); return 0; }
+  if (srv < 0) { notify("Port %d ist belegt - GameAutoload laeuft bereits oder ein anderer Dienst nutzt den Port.", port); return 0; }
   mkdirs(g_base);
 
   char p[400], v[32];
@@ -638,8 +638,15 @@ int main(void) {
   /* Beim Start laufende Spiele nur merken, nicht ausloesen */
   g_nrunning = scan_running(g_running, MAX_RUN);
 
+  /* Threads haben auf der PS5 nur einen kleinen Standard-Stack: grosse Puffer sind static,
+     zusaetzlich 1 MiB Stack fuer den HTTP-Thread. Alle statischen Puffer werden nur unter
+     g_lock bzw. nur von genau einem Thread benutzt. */
   pthread_t th;
-  pthread_create(&th, NULL, http_thread, (void *)(long)srv);
+  pthread_attr_t at;
+  pthread_attr_init(&at);
+  pthread_attr_setstacksize(&at, 1 << 20);
+  if (pthread_create(&th, &at, http_thread, (void *)(long)srv)) { notify("HTTP-Thread konnte nicht gestartet werden"); return 1; }
+  pthread_attr_destroy(&at);
   notify("v" VERSION " gestartet (%d Regeln). Oberflaeche: http://<PS5-IP>:%d", g_nrules, port);
 
   signal(SIGHUP, on_ignored);
