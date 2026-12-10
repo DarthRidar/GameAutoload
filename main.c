@@ -10,7 +10,9 @@
  * Oberflaeche:  http://<PS5-IP>:9479/  (Spielauswahl liest /user/appmeta und /user/app aus)
  *
  * Dateien in /data/GameAutoload/:
- *   rules.txt      Regeln, eine pro Zeile:  an|TITLEID|Name|Pfad|Verzoegerung ms|Port
+ *   rules.txt      Regeln, eine Zeile je Payload:  an|TITLEID|Name|Pfad|Verzoegerung ms|Port
+ *                    Mehrere Zeilen mit derselben TITLEID = mehrere Payloads fuer ein Spiel;
+ *                    sie starten in der Reihenfolge der Zeilen (mind. 300 ms Abstand).
  *                    an      1 = aktiv, 0 = aus
  *                    Pfad    .elf-Datei oder Ordner (dann wird die neueste *.elf darin genommen,
  *                            z. B. /data/pldmgr/payloads/SchneekettenMOD/ – passt auch nach Updates)
@@ -350,33 +352,51 @@ static int in_list(char list[][16], int n, const char *t) {
   return 0;
 }
 
+/* Starts eines Spiels vormerken. Gleiche Verzoegerung = Reihenfolge der Regeln;
+   zwischen zwei Payloads mindestens 300 ms Abstand, damit der Loader nicht ueberrannt wird. */
+static void pend_remove(int p) {
+  memmove(&g_pend[p], &g_pend[p + 1], sizeof(pend_t) * (size_t)(g_npend - p - 1));
+  g_npend--;
+}
+
+static int schedule_title(const char *title) {
+  long long t = now_ms(), last = 0;
+  int n = 0;
+  for (int r = 0; r < g_nrules; r++) {
+    if (!g_rules[r].on || strcmp(g_rules[r].title, title) || g_npend >= MAX_PEND) continue;
+    long long due = t + g_rules[r].delay;
+    if (n && due < last + 300) due = last + 300;
+    last = due;
+    g_pend[g_npend].rule = r;
+    g_pend[g_npend].due = due;
+    snprintf(g_pend[g_npend].title, sizeof g_pend[g_npend].title, "%s", title);
+    g_npend++;
+    n++;
+  }
+  return n;
+}
+
 static void poll_games(void) {
   char now[MAX_RUN][16];
   int n = scan_running(now, MAX_RUN);
   long long t = now_ms();
   for (int i = 0; i < n; i++) {
     if (in_list(g_running, g_nrunning, now[i])) continue;
-    ev("Spiel gestartet: %s", now[i]);
-    for (int r = 0; r < g_nrules; r++) {
-      if (!g_rules[r].on || strcmp(g_rules[r].title, now[i]) || g_npend >= MAX_PEND) continue;
-      g_pend[g_npend].rule = r;
-      g_pend[g_npend].due = t + g_rules[r].delay;
-      memcpy(g_pend[g_npend].title, now[i], sizeof g_pend[g_npend].title);
-      g_npend++;
-    }
+    int k = schedule_title(now[i]);
+    ev("Spiel gestartet: %s (%d Payload%s)", now[i], k, k == 1 ? "" : "s");
   }
   for (int i = 0; i < g_nrunning; i++) {
     if (in_list(now, n, g_running[i])) continue;
     ev("Spiel beendet: %s", g_running[i]);
     for (int p = 0; p < g_npend; ) {          /* noch nicht faellige Starts verwerfen */
-      if (!strcmp(g_pend[p].title, g_running[i])) g_pend[p] = g_pend[--g_npend]; else p++;
+      if (!strcmp(g_pend[p].title, g_running[i])) pend_remove(p); else p++;
     }
   }
   memcpy(g_running, now, sizeof now);
   g_nrunning = n;
 
   for (int p = 0; p < g_npend; ) {
-    if (g_pend[p].due <= t) { int r = g_pend[p].rule; g_pend[p] = g_pend[--g_npend]; run_rule(r, 0); }
+    if (g_pend[p].due <= t) { int r = g_pend[p].rule; pend_remove(p); run_rule(r, 0); }
     else p++;
   }
 }
@@ -626,7 +646,7 @@ static void api_games(sb_t *b) {
  *   /mnt/usbN/pldmgr/ (+ 1 Ebene)       direkt vom USB-Stick; ausserdem *.elf im USB-Hauptordner
  * In der Regel wird der Ordner gespeichert: nach einem Update (neuer Dateiname) passt sie weiter. */
 #define MAX_PL 200
-typedef struct { char name[128]; char path[400]; char where[16]; } pl_t;
+typedef struct { char name[128]; char path[400]; char where[16]; char elf[128]; } pl_t;
 static pl_t g_pl[MAX_PL];
 static int g_npl;
 static long long g_pl_at = -1000000;
@@ -661,9 +681,10 @@ static void name_from_file(const char *f, char *out, size_t n) {
     if ((*v == '_' || *v == '-') && (v[1] == 'v' || v[1] == 'V') && isdigit((unsigned char)v[2])) { *v = 0; break; }
 }
 
-static void pl_add(const char *name, const char *path, const char *where) {
+static void pl_add(const char *name, const char *path, const char *where, const char *elf) {
   if (g_npl >= MAX_PL) return;
   for (int i = 0; i < g_npl; i++) if (!strcmp(g_pl[i].path, path)) return;
+  snprintf(g_pl[g_npl].elf, sizeof g_pl[0].elf, "%s", elf);
   snprintf(g_pl[g_npl].name, sizeof g_pl[0].name, "%s", name);
   snprintf(g_pl[g_npl].path, sizeof g_pl[0].path, "%s", path);
   snprintf(g_pl[g_npl].where, sizeof g_pl[0].where, "%s", where);
@@ -695,7 +716,7 @@ static void pl_scan_slots(const char *base, const char *where, int meta) {
       }
     }
     if (!name[0]) name_from_file(elf, name, sizeof name);
-    pl_add(name, dir, where);
+    pl_add(name, dir, where, elf);
   }
   closedir(d);
 }
@@ -711,10 +732,10 @@ static void pl_scan_usb(const char *dirpath, const char *where, int subdirs) {
     snprintf(p, sizeof p, "%s/%s", dirpath, e->d_name);
     if (is_elf_name(e->d_name) && fsize(p) > 0) {
       name_from_file(e->d_name, name, sizeof name);
-      pl_add(name, p, where);
+      pl_add(name, p, where, e->d_name);
     } else if (subdirs && is_dir(p)) {
       strcat(p, "/");
-      if (dir_has_elf(p, elf, sizeof elf) && !is_self_or_mgr(elf)) { name_from_file(elf, name, sizeof name); pl_add(name, p, where); }
+      if (dir_has_elf(p, elf, sizeof elf) && !is_self_or_mgr(elf)) { name_from_file(elf, name, sizeof name); pl_add(name, p, where, elf); }
     }
   }
   closedir(d);
@@ -772,6 +793,8 @@ static void api_state(sb_t *b) {
     sb_str(b, g_pl[i].path);
     sb_add(b, ",\"where\":", 9);
     sb_str(b, g_pl[i].where);
+    sb_add(b, ",\"elf\":", 7);
+    sb_str(b, g_pl[i].elf);
     sb_add(b, "}", 1);
   }
   sb_add(b, "],\"log\":", 8);
@@ -881,6 +904,16 @@ static void handle(int fd) {
     pthread_mutex_unlock(&g_lock);
     ev("Regeln gespeichert (%d)%s", n, rc ? " – FEHLER beim Schreiben" : "");
     reply_json(fd, rc ? "{\"ok\":false,\"msg\":\"rules.txt nicht schreibbar\"}" : "{\"ok\":true}");
+    return;
+  }
+  if (!strcmp(path, "/api/runtitle")) {        /* ?t=<TITLEID>: alle Payloads des Spiels jetzt (in Reihenfolge) */
+    char tid[16] = "";
+    if (q && !strncmp(q, "t=", 2)) snprintf(tid, sizeof tid, "%.9s", q + 2);
+    pthread_mutex_lock(&g_lock);
+    int k = valid_title(tid) ? schedule_title(tid) : 0;
+    pthread_mutex_unlock(&g_lock);
+    ev("Test: %s, %d Payload%s vorgemerkt", tid, k, k == 1 ? "" : "s");
+    reply_json(fd, k ? "{\"ok\":true}" : "{\"ok\":false,\"msg\":\"keine aktive Payload fuer dieses Spiel\"}");
     return;
   }
   if (!strcmp(path, "/api/run")) {             /* ?i=<Regelnummer> */

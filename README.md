@@ -19,7 +19,9 @@ Beispiel: SnowRunner (`PPSA04930`) wird gestartet → GameAutoload schickt
 - Erkennt laufende Spiele über `/mnt/sandbox/<TITLEID>_000` (prüft alle 0,5 s)
 - **Spielauswahl:** liest die installierten Spiele (intern und erweiterter Speicher, PS5 und PS4) mit Name und Symbol aus –
   Spiel antippen statt Title-ID eintippen; Suche, „Neu einlesen“ und manuelle Title-ID als Rückfall
-- Regeln pro Spiel: beliebig viele Payloads pro Spiel, mehrere Spiele möglich
+- **Mehrere Payloads pro Spiel:** eine Karte je Spiel, Payloads per Auswahlliste hinzufügen, Reihenfolge mit ▲/▼ –
+  sie starten in dieser Reihenfolge (mind. 0,3 s Abstand), jede einzeln an/aus schaltbar
+- „Jetzt starten“ startet alle aktiven Payloads eines Spiels zum Testen
 - Pfad darf eine `.elf` **oder ein Ordner** sein – dann wird die neueste `.elf` darin genommen
   (z. B. `/data/pldmgr/payloads/SchneekettenMOD/`, bleibt nach Updates gültig)
 - Optionale Verzögerung pro Regel (ms); wird das Spiel vorher beendet, entfällt der Start
@@ -35,14 +37,14 @@ Beispiel: SnowRunner (`PPSA04930`) wird gestartet → GameAutoload schickt
 1. `GameAutoload_vX.X.X.elf` (aus den Releases) in den Payload Manager kopieren
    (`/data/pldmgr/payloads/GameAutoload/`, z. B. per `make deploy`)
 2. In **Payload Manager NG → Autoload** eintragen, damit es nach jedem Jailbreak mitstartet
-3. Im Browser `http://<PS5-IP>:9479/` öffnen, **+ Regel hinzufügen** und das Spiel aus der Liste wählen
-4. Payload auswählen, **Speichern**
+3. Im Browser `http://<PS5-IP>:9479/` öffnen, **+ Spiel hinzufügen** und das Spiel aus der Liste wählen
+4. Payload auswählen, mit **+ Payload** weitere hinzufügen, **Speichern**
 
 ## Dateien in `/data/GameAutoload/`
 
 | Datei | Inhalt |
 |---|---|
-| `rules.txt` | Regeln: `an\|TITLEID\|Name\|Pfad\|Verzögerung ms\|Port` (wird von der Oberfläche geschrieben) |
+| `rules.txt` | eine Zeile je Payload: `an\|TITLEID\|Name\|Pfad\|Verzögerung ms\|Port` – gleiche TITLEID = mehrere Payloads, Reihenfolge = Startreihenfolge |
 | `loader.txt` | anderer Port des ELF-Loaders (Standard `9021`) |
 | `events.log` | Ereignisprotokoll |
 | `alive.txt` | Lebenszeichen bzw. „sauber …“ nach regulärem Ende |

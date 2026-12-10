@@ -27,6 +27,16 @@ button:focus,input:focus{outline:3px solid var(--ice);outline-offset:2px}
 input[type=text]{font:inherit;color:var(--txt);background:#081229;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
 .rule{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:#081229aa}
 .rule.off{opacity:.6}
+.prow{display:grid;grid-template-columns:28px 1fr 130px 110px auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #1f3a6e66}
+.prow.off{opacity:.55}.num{color:var(--ice);font-weight:700;text-align:center}
+.pmain{display:flex;flex-direction:column;gap:6px;min-width:0}
+.pmain .dim{overflow-wrap:anywhere}
+label.sm{display:flex;flex-direction:column;gap:4px;color:var(--dim);font-size:13px}
+label.sm input{width:100%}
+select{font:inherit;color:var(--txt);background:#081229;border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+select:focus{outline:3px solid var(--ice);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+@media(max-width:760px){.prow{grid-template-columns:24px 1fr 1fr}.prow .pmain{grid-column:2/4}.prow>.row{grid-column:1/4}}
 .grid{display:grid;grid-template-columns:150px 1fr;gap:8px 12px;align-items:center;margin-top:10px}
 .grid label{color:var(--dim);font-size:14px}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.dim{color:var(--dim);font-size:14px}
@@ -53,9 +63,10 @@ a.upd{display:none;padding:8px 14px;border-radius:99px;background:#ffb34722;bord
 
 <div class="card"><h2>Laufende Spiele</h2><div id="running" class="dim">–</div></div>
 
-<div class="card"><h2>Regeln</h2>
+<div class="card"><h2>Spiele &amp; Payloads</h2>
+<div class="dim" style="margin:-4px 0 12px">Die Payloads starten in der angezeigten Reihenfolge, sobald das Spiel geöffnet wird (mind. 0,3 s Abstand). Verzögerung zählt ab Spielstart.</div>
 <div id="rules"></div>
-<div class="row"><button class="pri" onclick="openPick(-1)">+ Regel hinzufügen</button><button onclick="save()">Speichern</button></div>
+<div class="row"><button class="pri" onclick="openPick('')">+ Spiel hinzufügen</button><button onclick="save()">Speichern</button></div>
 <div id="msg" class="dim"></div>
 </div>
 
@@ -73,26 +84,46 @@ const REPO='DarthRidar/GameAutoload';
 const $=id=>document.getElementById(id);
 let S=null,R=[],dirty=false,updChecked=false,lastRules='';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* Regeln: eine Zeile je Payload (rules.txt). Die Oberfläche fasst sie je Spiel zu einer Karte zusammen;
+   die Reihenfolge der Zeilen ist die Startreihenfolge. */
+function groups(){const o=[];for(let i=0;i<R.length;i++){let g=o.find(x=>x.title===R[i].title);if(!g){g={title:R[i].title,name:R[i].name,rows:[]};o.push(g)}g.rows.push(i)}return o}
+function plOptions(r){const P=S.payloads||[];const known=P.some(p=>p.path===r.path);
+  return `<option value="">– Payload wählen –</option>`+P.map((p,k)=>`<option value="${k}"${p.path===r.path?' selected':''}>${esc(p.name)} · ${esc(p.where)}</option>`).join('')+
+    `<option value="custom"${r.path&&!known?' selected':''}>Eigener Pfad …</option>`;}
+function elfInfo(r){if(!r.path)return'<span class="dim">Noch keine Payload gewählt</span>';
+  if(r.elf)return'<span class="ok">✓ '+esc(r.elf.split('/').pop())+'</span>';
+  const p=(S.payloads||[]).find(x=>x.path===r.path);if(p&&p.elf)return'<span class="ok">✓ '+esc(p.elf)+'</span>';
+  return r.saved?'<span class="bad">✗ keine .elf unter diesem Pfad</span>':'<span class="dim">wird beim Speichern geprüft</span>';}
 function draw(){
-  $('rules').innerHTML=R.length?R.map((r,i)=>`<div class="rule${r.on?'':' off'}">
-   <div class="row"><span class="ghead">${r.title?`<img class="gicon sm" src="/api/icon?t=${esc(r.title)}" onerror="this.style.visibility='hidden'">`:''}
-    <span><b style="font-size:18px">${esc(r.name||r.title||'Neue Regel')}</b><br><span class="dim">${esc(r.title)}</span></span></span>
-   <span style="margin-left:auto" class="row"><button class="${r.on?'on':''}" onclick="tog(${i})">${r.on?'Aktiv':'Aus'}</button>
-   <button onclick="run(${i})">Jetzt starten</button><button class="del" onclick="delr(${i})">Löschen</button></span></div>
-   <div class="grid">
-    <label>Spiel</label><div><button onclick="openPick(${i})">${r.title?'Spiel ändern':'Spiel auswählen'}</button></div>
-    <label>Payload (.elf / Ordner)</label><input type="text" value="${esc(r.path)}" placeholder="/data/pldmgr/payloads/SchneekettenMOD/" oninput="set(${i},'path',this.value)">
-    <label></label><div>${(S.payloads||[]).length?'':'<span class="dim">Keine Payloads im Payload Manager gefunden – Pfad oben von Hand eintragen.</span>'}${(S.payloads||[]).map((p,k)=>`<button class="chip${r.path===p.path?' on':''}" title="${esc(p.path)}" onclick="setPl(${i},${k})">${esc(p.name)} <span class="dim">${esc(p.where)}</span></button>`).join('')}
-      <div class="dim">${r.elf?'<span class="ok">✓ '+esc(r.elf)+'</span>':(r.path?'<span class="bad">✗ keine .elf gefunden (nach dem Speichern geprüft)</span>':'')}</div></div>
-    <label>Verzögerung (ms)</label><input type="text" value="${r.delay}" oninput="set(${i},'delay',parseInt(this.value)||0)">
-    <label>Nicht starten, wenn Port belegt</label><input type="text" value="${r.port||''}" placeholder="z. B. 9478 (leer = keine Prüfung)" oninput="set(${i},'port',parseInt(this.value)||0)">
-   </div></div>`).join(''):'<div class="dim">Noch keine Regeln.</div>';
+  const G2=groups();
+  $('rules').innerHTML=G2.length?G2.map(g=>{const on=g.rows.some(i=>R[i].on);return `<div class="rule${on?'':' off'}">
+   <div class="row"><span class="ghead"><img class="gicon sm" src="/api/icon?t=${esc(g.title)}" onerror="this.style.visibility='hidden'">
+    <span><b style="font-size:18px">${esc(g.name||g.title)}</b><br><span class="dim">${esc(g.title)} · ${g.rows.length} Payload${g.rows.length==1?'':'s'}</span></span></span>
+   <span style="margin-left:auto" class="row"><button onclick="runT('${esc(g.title)}')">Jetzt starten</button>
+    <button onclick="openPick('${esc(g.title)}')">Spiel ändern</button><button class="del" onclick="delG('${esc(g.title)}')">Spiel entfernen</button></span></div>
+   ${g.rows.map((i,n)=>{const r=R[i];const custom=r.path&&!(S.payloads||[]).some(p=>p.path===r.path)||r.custom;return `<div class="prow${r.on?'':' off'}">
+    <span class="num">${n+1}</span>
+    <div class="pmain"><select onchange="selPl(${i},this.value)">${plOptions(r)}</select>
+     ${custom?`<input type="text" value="${esc(r.path)}" placeholder="/data/… (.elf oder Ordner)" oninput="set(${i},'path',this.value)">`:''}
+     <div class="dim">${elfInfo(r)}</div></div>
+    <label class="sm">Verzögerung ms<input type="text" value="${r.delay||0}" oninput="set(${i},'delay',parseInt(this.value)||0)"></label>
+    <label class="sm">Port-Sperre<input type="text" value="${r.port||''}" placeholder="–" oninput="set(${i},'port',parseInt(this.value)||0)"></label>
+    <span class="row"><button class="${r.on?'on':''}" onclick="tog(${i})">${r.on?'Aktiv':'Aus'}</button>
+     <button onclick="mv(${i},-1)"${n?'':' disabled'} title="nach oben">▲</button><button onclick="mv(${i},1)"${n<g.rows.length-1?'':' disabled'} title="nach unten">▼</button>
+     <button class="del" onclick="delr(${i})" title="Payload entfernen">✕</button></span></div>`}).join('')}
+   <div class="row" style="margin-top:8px"><button onclick="addPl('${esc(g.title)}')">+ Payload</button></div>
+   </div>`}).join(''):'<div class="dim">Noch keine Spiele. Mit „+ Spiel hinzufügen“ ein Spiel auswählen.</div>';
 }
-function setPl(i,k){set(i,'path',S.payloads[k].path);draw();}
 function set(i,k,v){R[i][k]=v;dirty=true;$('msg').textContent='Ungespeicherte Änderungen';}
+function selPl(i,v){if(v==='custom'){R[i].custom=1;R[i].path=R[i].path||'';}else if(v===''){R[i].path='';R[i].custom=0}else{const p=S.payloads[+v];R[i].path=p.path;R[i].elf=p.elf;R[i].custom=0}
+  R[i].saved=0;dirty=true;$('msg').textContent='Ungespeicherte Änderungen';draw();}
 function tog(i){R[i].on=R[i].on?0:1;dirty=true;draw();save();}
-function delr(i){if(!confirm('Regel löschen?'))return;R.splice(i,1);dirty=true;draw();save();}
-function add(title,name){R.push({on:1,title:title||'',name:name||'',path:'',delay:0,port:0,elf:''});dirty=true;draw();}
+function delr(i){if(!confirm('Diese Payload aus dem Spiel entfernen?'))return;R.splice(i,1);dirty=true;draw();save();}
+function delG(t){if(!confirm('Spiel mit allen Payloads entfernen?'))return;R=R.filter(r=>r.title!==t);dirty=true;draw();save();}
+function mv(i,d){const t=R[i].title;let j=i+d;while(j>=0&&j<R.length&&R[j].title!==t)j+=d;if(j<0||j>=R.length)return;[R[i],R[j]]=[R[j],R[i]];dirty=true;draw();save();}
+function addPl(t){const g=R.find(r=>r.title===t);const n={on:1,title:t,name:g?g.name:t,path:'',delay:0,port:0,elf:''};
+  let last=-1;R.forEach((r,k)=>{if(r.title===t)last=k});R.splice(last+1,0,n);dirty=true;draw();$('msg').textContent='Payload auswählen und speichern';}
+function add(title,name){if(R.some(r=>r.title===title)){addPl(title);return}R.push({on:1,title:title||'',name:name||'',path:'',delay:0,port:0,elf:''});dirty=true;draw();}
 /* Spielauswahl: installierte Spiele mit Symbol, Suche, manuelle Eingabe als Rückfall */
 let G=null,pickFor=-1;
 async function loadGames(force){$('pgames').innerHTML='<span class="dim">Lese installierte Spiele …</span>';
@@ -102,30 +133,32 @@ function drawGames(){if(!G)return;const q=$('psearch').value.toLowerCase();
   $('pcount').textContent=G.length+' installiert';
   $('pgames').innerHTML=L.length?L.map(g=>`<button class="game" onclick="pick('${esc(g.title)}')"><img loading="lazy" src="/api/icon?t=${esc(g.title)}" onerror="this.style.visibility='hidden'"><span>${esc(g.name)}</span><small>${esc(g.title)}</small></button>`).join(''):
     '<span class="dim">Keine Spiele gefunden. Über „Title-ID manuell“ kannst du eine eintragen.</span>';}
-function openPick(i){pickFor=i;$('picker').style.display='block';$('psearch').value='';if(!G)loadGames(false);else drawGames();setTimeout(()=>$('psearch').focus(),50);}
+function openPick(t){pickFor=t||'';$('picker').style.display='block';$('psearch').value='';if(!G)loadGames(false);else drawGames();setTimeout(()=>$('psearch').focus(),50);}
 function closePick(){$('picker').style.display='none';}
-function setGame(t,n){if(pickFor<0){add(t,n);pickFor=R.length-1}else{R[pickFor].title=t;R[pickFor].name=n;dirty=true;draw();}
+function setGame(t,n){if(!pickFor){add(t,n)}else{if(t!==pickFor&&R.some(r=>r.title===t)){alert('Für dieses Spiel gibt es schon eine Karte.');return}
+    R.forEach(r=>{if(r.title===pickFor){r.title=t;r.name=n}});dirty=true;draw();}
   closePick();$('msg').textContent='Spiel gewählt – jetzt Payload auswählen und speichern';}
 function pick(t){const g=G.find(x=>x.title===t);setGame(t,g?g.name:t);}
 function manual(){const t=(prompt('Title-ID (z. B. PPSA04930)')||'').trim().toUpperCase();if(!t)return;
   if(!/^[A-Z]{4}\d{5}$/.test(t)){alert('Ungültige Title-ID');return}const n=(prompt('Name',t)||t).trim();setGame(t,n);}
 async function save(){
   const bad=R.find(r=>!/^[A-Z]{4}\d{5}$/.test(r.title)||!r.path.startsWith('/'));
-  if(bad){$('msg').innerHTML='<span class="bad">Jede Regel braucht ein Spiel und einen Payload-Pfad, der mit / beginnt.</span>';return}
+  if(bad){$('msg').innerHTML='<span class="bad">Bei „'+esc(bad.name||bad.title)+'“ fehlt noch eine Payload (oder der Pfad beginnt nicht mit /).</span>';return}
   const txt=R.map(r=>[r.on?1:0,r.title,r.name,r.path,r.delay|0,r.port|0].map(x=>String(x).replace(/[|\n\r]/g,' ')).join('|')).join('\n')+'\n';
   const j=await(await fetch('/api/rules',{method:'POST',body:txt})).json();
   $('msg').innerHTML=j.ok?'<span class="ok">Gespeichert.</span>':'<span class="bad">'+esc(j.msg)+'</span>';
-  dirty=false;load(true);
+  if(j.ok){dirty=false;load(true);}
 }
-async function run(i){if(dirty){await save()}await fetch('/api/run?i='+i,{method:'POST'});setTimeout(()=>load(false),800);}
+async function runT(t){if(dirty){await save();if(dirty)return}const j=await(await fetch('/api/runtitle?t='+t,{method:'POST'})).json();
+  $('msg').innerHTML=j.ok?'<span class="ok">Payloads werden gestartet …</span>':'<span class="bad">Keine aktive Payload für dieses Spiel.</span>';setTimeout(()=>load(false),1500);}
 async function quit(){if(!confirm('GameAutoload beenden?'))return;try{await fetch('/api/quit',{method:'POST'});}catch(e){}$('msg').textContent='Beendet.';}
 function render(force){
   $('ver').textContent='v'+S.version;$('lp').textContent=S.loader_port;
   $('running').innerHTML=S.running.length?S.running.map(g=>`<span class="chip">${esc(g.name||g.title)} <span class="dim">${esc(g.title)}</span></span>`+
-    (R.some(r=>r.title===g.title)?'':`<button onclick="add('${esc(g.title)}','${esc(g.name)}')">+ Regel</button>`)).join(' '):'<span class="dim">Kein Spiel geöffnet</span>';
+    (R.some(r=>r.title===g.title)?'':`<button onclick="add('${esc(g.title)}','${esc(g.name)}')">+ Spiel hinzufügen</button>`)).join(' '):'<span class="dim">Kein Spiel geöffnet</span>';
   $('log').textContent=S.log.trim().split('\n').slice(-40).reverse().join('\n');
   const js=JSON.stringify(S.rules)+JSON.stringify(S.payloads);
-  if(force||(!dirty&&js!==lastRules)){lastRules=js;R=S.rules.map(r=>({...r}));draw();}   /* nur neu zeichnen, wenn sich etwas geändert hat (Fokus bleibt) */
+  if(force||(!dirty&&js!==lastRules)){lastRules=js;R=S.rules.map(r=>({...r,saved:1}));draw();}   /* nur neu zeichnen, wenn sich etwas geändert hat (Fokus bleibt) */
 }
 async function load(force){try{S=await(await fetch('/api/state')).json();render(force);checkUpdate();}catch(e){$('msg').textContent='Keine Verbindung';}}
 function vcmp(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++){const d=(x[i]||0)-(y[i]||0);if(d)return d}return 0}
@@ -139,7 +172,7 @@ function nav(e){
   const a=document.activeElement;
   if(a&&a.tagName==='INPUT'&&d[0]&&a.value)return;
   const root=$('picker').style.display==='block'?$('picker'):document.querySelector('main');
-  const els=[...root.querySelectorAll('button,input[type=text]')].filter(x=>!x.disabled&&x.offsetParent);
+  const els=[...root.querySelectorAll('button:not(:disabled),input[type=text],select')].filter(x=>!x.disabled&&x.offsetParent);
   if(!els.length)return;
   if(!a||!els.includes(a)){els[0].focus();e.preventDefault();return}
   const r=a.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let best=null,bs=1e9;
