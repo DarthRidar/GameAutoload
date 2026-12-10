@@ -17,7 +17,9 @@ Beispiel: SnowRunner (`PPSA04930`) wird gestartet → GameAutoload schickt
 ## Was es macht
 
 - Erkennt laufende Spiele über `/mnt/sandbox/<TITLEID>_000` (prüft alle 0,5 s)
-- Regeln pro Title-ID: beliebig viele Payloads pro Spiel, mehrere Spiele möglich
+- **Spielauswahl:** liest die installierten Spiele (intern und erweiterter Speicher, PS5 und PS4) mit Name und Symbol aus –
+  Spiel antippen statt Title-ID eintippen; Suche, „Neu einlesen“ und manuelle Title-ID als Rückfall
+- Regeln pro Spiel: beliebig viele Payloads pro Spiel, mehrere Spiele möglich
 - Pfad darf eine `.elf` **oder ein Ordner** sein – dann wird die neueste `.elf` darin genommen
   (z. B. `/data/pldmgr/payloads/SchneekettenMOD/`, bleibt nach Updates gültig)
 - Optionale Verzögerung pro Regel (ms); wird das Spiel vorher beendet, entfällt der Start
@@ -32,7 +34,7 @@ Beispiel: SnowRunner (`PPSA04930`) wird gestartet → GameAutoload schickt
 1. `GameAutoload_vX.X.X.elf` (aus den Releases) in den Payload Manager kopieren
    (`/data/pldmgr/payloads/GameAutoload/`, z. B. per `make deploy`)
 2. In **Payload Manager NG → Autoload** eintragen, damit es nach jedem Jailbreak mitstartet
-3. Im Browser `http://<PS5-IP>:9479/` öffnen, Spiel starten, bei „Laufende Spiele“ auf **+ Regel**
+3. Im Browser `http://<PS5-IP>:9479/` öffnen, **+ Regel hinzufügen** und das Spiel aus der Liste wählen
 4. Payload auswählen, **Speichern**
 
 ## Dateien in `/data/GameAutoload/`

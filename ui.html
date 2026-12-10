@@ -31,6 +31,14 @@ input[type=text]{font:inherit;color:var(--txt);background:#081229;border:1px sol
 .grid label{color:var(--dim);font-size:14px}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.dim{color:var(--dim);font-size:14px}
 .chip{display:inline-block;padding:6px 12px;border-radius:99px;border:1px solid var(--line);background:#0b1730;margin:0 6px 6px 0;font-size:15px}
+#picker{display:none;position:fixed;inset:0;background:var(--bg);z-index:10;overflow:auto;padding:28px 20px}
+#picker .in{max-width:1100px;margin:0 auto}
+.games{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:14px}
+.game{display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px;text-align:center;font-size:14px;line-height:1.25}
+.game img,.gicon{width:96px;height:96px;border-radius:12px;object-fit:cover;background:#081229;border:1px solid var(--line)}
+.gicon.sm{width:56px;height:56px;border-radius:10px;flex:none}
+.game small{color:var(--dim)}
+.ghead{display:flex;align-items:center;gap:12px}
 pre{margin:0;white-space:pre-wrap;font:13px/1.4 ui-monospace,monospace;color:var(--dim);max-height:260px;overflow:auto}
 a.upd{display:none;padding:8px 14px;border-radius:99px;background:#ffb34722;border:1px solid var(--warn);color:var(--warn);text-decoration:none;font-size:14px}
 #msg{min-height:22px;margin-top:8px}
@@ -47,13 +55,19 @@ a.upd{display:none;padding:8px 14px;border-radius:99px;background:#ffb34722;bord
 
 <div class="card"><h2>Regeln</h2>
 <div id="rules"></div>
-<div class="row"><button class="pri" onclick="add()">+ Regel hinzufügen</button><button onclick="save()">Speichern</button></div>
+<div class="row"><button class="pri" onclick="openPick(-1)">+ Regel hinzufügen</button><button onclick="save()">Speichern</button></div>
 <div id="msg" class="dim"></div>
 </div>
 
 <div class="card"><h2>Protokoll</h2><pre id="log"></pre></div>
 <div class="dim">ELF-Loader: 127.0.0.1:<span id="lp"></span> · Ein Ordner als Pfad nimmt immer die neueste .elf darin – so bleibt die Regel auch nach Updates gültig.</div>
 </main>
+<div id="picker"><div class="in">
+ <div class="row"><h2 style="margin:0">Spiel auswählen</h2><span class="dim" id="pcount"></span>
+  <span style="margin-left:auto" class="row"><button onclick="loadGames(true)">Neu einlesen</button><button onclick="manual()">Title-ID manuell</button><button class="del" onclick="closePick()">Abbrechen</button></span></div>
+ <div class="row" style="margin-top:12px"><input type="text" id="psearch" placeholder="Suchen …" style="flex:1" oninput="drawGames()"></div>
+ <div class="games" id="pgames"></div>
+</div></div>
 <script>
 const REPO='DarthRidar/GameAutoload';
 const $=id=>document.getElementById(id);
@@ -61,12 +75,12 @@ let S=null,R=[],dirty=false,updChecked=false,lastRules='';
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function draw(){
   $('rules').innerHTML=R.length?R.map((r,i)=>`<div class="rule${r.on?'':' off'}">
-   <div class="row"><b style="font-size:18px">${esc(r.name||r.title||'Neue Regel')}</b><span class="dim">${esc(r.title)}</span>
+   <div class="row"><span class="ghead">${r.title?`<img class="gicon sm" src="/api/icon?t=${esc(r.title)}" onerror="this.style.visibility='hidden'">`:''}
+    <span><b style="font-size:18px">${esc(r.name||r.title||'Neue Regel')}</b><br><span class="dim">${esc(r.title)}</span></span></span>
    <span style="margin-left:auto" class="row"><button class="${r.on?'on':''}" onclick="tog(${i})">${r.on?'Aktiv':'Aus'}</button>
    <button onclick="run(${i})">Jetzt starten</button><button class="del" onclick="delr(${i})">Löschen</button></span></div>
    <div class="grid">
-    <label>Title-ID</label><input type="text" value="${esc(r.title)}" placeholder="PPSA04930" oninput="set(${i},'title',this.value.toUpperCase())">
-    <label>Name</label><input type="text" value="${esc(r.name)}" placeholder="SnowRunner" oninput="set(${i},'name',this.value)">
+    <label>Spiel</label><div><button onclick="openPick(${i})">${r.title?'Spiel ändern':'Spiel auswählen'}</button></div>
     <label>Payload (.elf / Ordner)</label><input type="text" value="${esc(r.path)}" placeholder="/data/pldmgr/payloads/SchneekettenMOD/" oninput="set(${i},'path',this.value)">
     <label></label><div>${(S.payloads||[]).map(p=>`<button class="chip" onclick="set(${i},'path','${esc(p)}');draw()">${esc(p.split('/').slice(-2)[0])}</button>`).join('')}
       <div class="dim">${r.elf?'<span class="ok">✓ '+esc(r.elf)+'</span>':(r.path?'<span class="bad">✗ keine .elf gefunden (nach dem Speichern geprüft)</span>':'')}</div></div>
@@ -78,9 +92,25 @@ function set(i,k,v){R[i][k]=v;dirty=true;$('msg').textContent='Ungespeicherte Ä
 function tog(i){R[i].on=R[i].on?0:1;dirty=true;draw();save();}
 function delr(i){if(!confirm('Regel löschen?'))return;R.splice(i,1);dirty=true;draw();save();}
 function add(title,name){R.push({on:1,title:title||'',name:name||'',path:'',delay:0,port:0,elf:''});dirty=true;draw();}
+/* Spielauswahl: installierte Spiele mit Symbol, Suche, manuelle Eingabe als Rückfall */
+let G=null,pickFor=-1;
+async function loadGames(force){$('pgames').innerHTML='<span class="dim">Lese installierte Spiele …</span>';
+  try{G=await(await fetch('/api/games'+(force?'?neu=1':''))).json();}catch(e){G=[]}drawGames();}
+function drawGames(){if(!G)return;const q=$('psearch').value.toLowerCase();
+  const L=G.filter(g=>!q||g.name.toLowerCase().includes(q)||g.title.toLowerCase().includes(q));
+  $('pcount').textContent=G.length+' installiert';
+  $('pgames').innerHTML=L.length?L.map(g=>`<button class="game" onclick="pick('${esc(g.title)}')"><img loading="lazy" src="/api/icon?t=${esc(g.title)}" onerror="this.style.visibility='hidden'"><span>${esc(g.name)}</span><small>${esc(g.title)}</small></button>`).join(''):
+    '<span class="dim">Keine Spiele gefunden. Über „Title-ID manuell“ kannst du eine eintragen.</span>';}
+function openPick(i){pickFor=i;$('picker').style.display='block';$('psearch').value='';if(!G)loadGames(false);else drawGames();setTimeout(()=>$('psearch').focus(),50);}
+function closePick(){$('picker').style.display='none';}
+function setGame(t,n){if(pickFor<0){add(t,n);pickFor=R.length-1}else{R[pickFor].title=t;R[pickFor].name=n;dirty=true;draw();}
+  closePick();$('msg').textContent='Spiel gewählt – jetzt Payload auswählen und speichern';}
+function pick(t){const g=G.find(x=>x.title===t);setGame(t,g?g.name:t);}
+function manual(){const t=(prompt('Title-ID (z. B. PPSA04930)')||'').trim().toUpperCase();if(!t)return;
+  if(!/^[A-Z]{4}\d{5}$/.test(t)){alert('Ungültige Title-ID');return}const n=(prompt('Name',t)||t).trim();setGame(t,n);}
 async function save(){
   const bad=R.find(r=>!/^[A-Z]{4}\d{5}$/.test(r.title)||!r.path.startsWith('/'));
-  if(bad){$('msg').innerHTML='<span class="bad">Jede Regel braucht eine Title-ID (z. B. PPSA04930) und einen Pfad, der mit / beginnt.</span>';return}
+  if(bad){$('msg').innerHTML='<span class="bad">Jede Regel braucht ein Spiel und einen Payload-Pfad, der mit / beginnt.</span>';return}
   const txt=R.map(r=>[r.on?1:0,r.title,r.name,r.path,r.delay|0,r.port|0].map(x=>String(x).replace(/[|\n\r]/g,' ')).join('|')).join('\n')+'\n';
   const j=await(await fetch('/api/rules',{method:'POST',body:txt})).json();
   $('msg').innerHTML=j.ok?'<span class="ok">Gespeichert.</span>':'<span class="bad">'+esc(j.msg)+'</span>';
@@ -107,7 +137,8 @@ function nav(e){
   const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];if(!d)return;
   const a=document.activeElement;
   if(a&&a.tagName==='INPUT'&&d[0]&&a.value)return;
-  const els=[...document.querySelectorAll('button,input[type=text]')].filter(x=>!x.disabled&&x.offsetParent);
+  const root=$('picker').style.display==='block'?$('picker'):document.querySelector('main');
+  const els=[...root.querySelectorAll('button,input[type=text]')].filter(x=>!x.disabled&&x.offsetParent);
   if(!els.length)return;
   if(!a||!els.includes(a)){els[0].focus();e.preventDefault();return}
   const r=a.getBoundingClientRect(),cx=r.left+r.width/2,cy=r.top+r.height/2;let best=null,bs=1e9;
@@ -116,6 +147,6 @@ function nav(e){
     const s=along+across*(d[0]?4:1.5);if(s<bs){bs=s;best=x}}
   if(best){best.focus();best.scrollIntoView({block:'nearest'});e.preventDefault()}
 }
-document.addEventListener('keydown',nav);
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('picker').style.display==='block'){closePick();return}nav(e)});
 load(true);setInterval(()=>load(false),3000);
 </script></body></html>

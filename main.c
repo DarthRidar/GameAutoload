@@ -1,26 +1,26 @@
 /*
- * GameAutoload – startet Payloads automatisch, sobald ein bestimmtes Spiel geöffnet wird
+ * GameAutoload – startet Payloads automatisch, sobald ein bestimmtes Spiel geoeffnet wird
  * (Payload fuer ps5-payload-sdk)
  *
- * Läuft im Hintergrund (am besten per Autoload von Payload Manager NG gestartet).
- * Alle ca. 0,5 s wird /mnt/sandbox/ geprüft: Taucht dort <TITLEID>_000 auf, läuft
- * das Spiel. Für jede passende Regel wird die ELF-Datei an den ELF-Loader
- * (127.0.0.1:9021) geschickt – optional mit Verzögerung.
+ * Laeuft im Hintergrund (am besten per Autoload von Payload Manager NG gestartet).
+ * Alle ca. 0,5 s wird /mnt/sandbox/ geprueft: Taucht dort <TITLEID>_000 auf, laeuft
+ * das Spiel. Fuer jede passende Regel wird die ELF-Datei an den ELF-Loader
+ * (127.0.0.1:9021) geschickt – optional mit Verzoegerung.
  *
- * Oberfläche:  http://<PS5-IP>:9479/
+ * Oberflaeche:  http://<PS5-IP>:9479/  (Spielauswahl liest /user/appmeta und /user/app aus)
  *
  * Dateien in /data/GameAutoload/:
- *   rules.txt      Regeln, eine pro Zeile:  an|TITLEID|Name|Pfad|Verzögerung ms|Port
+ *   rules.txt      Regeln, eine pro Zeile:  an|TITLEID|Name|Pfad|Verzoegerung ms|Port
  *                    an      1 = aktiv, 0 = aus
  *                    Pfad    .elf-Datei oder Ordner (dann wird die neueste *.elf darin genommen,
  *                            z. B. /data/pldmgr/payloads/SchneekettenMOD/ – passt auch nach Updates)
- *                    Port    optional: läuft auf diesem Port schon etwas, wird nicht gestartet
+ *                    Port    optional: laeuft auf diesem Port schon etwas, wird nicht gestartet
  *                            (verhindert Doppelstart von Diensten wie SchneekettenMOD, 9478)
  *   loader.txt     anderer Port des ELF-Loaders (Standard 9021)
  *   events.log     Ereignisprotokoll
- *   alive.txt      Lebenszeichen alle 10 s bzw. "sauber ..." nach regulärem Ende
+ *   alive.txt      Lebenszeichen alle 10 s bzw. "sauber ..." nach regulaerem Ende
  *
- * Läuft dauerhaft weiter, bis "Beenden" in der Oberfläche gedrückt wird (oder SIGTERM).
+ * Laeuft dauerhaft weiter, bis "Beenden" in der Oberflaeche gedrueckt wird (oder SIGTERM).
  */
 #define _GNU_SOURCE
 #include <ctype.h>
@@ -415,27 +415,207 @@ static void sb_str(sb_t *b, const char *s) {
   sb_add(b, "\"", 1);
 }
 
-/* Spielname aus param.json (best effort) */
-static void title_name(const char *tid, char *out, size_t n) {
-  static const char *dirs[] = { "/system_data/priv/appmeta", "/user/appmeta" };
-  out[0] = 0;
-  for (int i = 0; i < 2 && !out[0]; i++) {
-    static char p[1200], buf[16384];
-    snprintf(p, sizeof p, "%s/%s/param.json", dirs[i], tid);
-    FILE *f = fopen(p, "r");
-    if (!f) continue;
-    size_t l = fread(buf, 1, sizeof buf - 1, f);
-    fclose(f);
-    buf[l] = 0;
-    char *k = strstr(buf, "\"titleName\"");
-    if (!k) continue;
-    k = strchr(k + 11, '"');
-    if (!k) continue;
-    k++;
-    size_t o = 0;
-    while (*k && *k != '"' && o + 1 < n) out[o++] = *k++;
-    out[o] = 0;
+/* ------------------------------------------------------------ Installierte Spiele
+ * PS5-Spiele: /user/appmeta/<TITLEID>/param.json (titleName je Sprache), Symbol icon0.png.
+ * PS4-Titel: param.sfo (Schluessel TITLE). Gesucht wird in appmeta und in den App-Ordnern
+ * (intern + erweiterte Speicher). g_root ist nur fuer Host-Tests (GAMEAUTOLOAD_ROOT). */
+static char g_root[256] = "";
+
+#define MAX_GAMES 400
+typedef struct { char title[16]; char name[128]; } game_t;
+static game_t g_games[MAX_GAMES];
+static int g_ngames;
+static long long g_games_at = -1000000;
+
+static const char *META_DIRS[] = { "/user/appmeta", "/user/appmeta/external", "/system_data/priv/appmeta",
+                                   "/system_data/priv/appmeta/external" };
+static const char *APP_DIRS[]  = { "/user/app", "/mnt/ext0/user/app", "/mnt/ext1/user/app" };
+#define NELEM(a) (sizeof(a) / sizeof((a)[0]))
+
+static FILE *ropen(const char *path) {
+  char p[700];
+  snprintf(p, sizeof p, "%s%s", g_root, path);
+  return fopen(p, "rb");
+}
+
+/* JSON-String ab dem oeffnenden " dekodieren (\" \\ \/ \n \uXXXX -> UTF-8) */
+static void json_str(const char *q, char *out, size_t n) {
+  size_t o = 0;
+  if (*q != '"') { out[0] = 0; return; }
+  for (q++; *q && *q != '"' && o + 4 < n; q++) {
+    if (*q != '\\') { out[o++] = *q; continue; }
+    q++;
+    if (*q == 'u' && isxdigit((unsigned char)q[1]) && isxdigit((unsigned char)q[2]) &&
+        isxdigit((unsigned char)q[3]) && isxdigit((unsigned char)q[4])) {
+      char hx[5] = { q[1], q[2], q[3], q[4], 0 };
+      unsigned c = (unsigned)strtoul(hx, NULL, 16);
+      q += 4;
+      if (c < 0x80) out[o++] = (char)c;
+      else if (c < 0x800) { out[o++] = (char)(0xC0 | (c >> 6)); out[o++] = (char)(0x80 | (c & 63)); }
+      else { out[o++] = (char)(0xE0 | (c >> 12)); out[o++] = (char)(0x80 | ((c >> 6) & 63)); out[o++] = (char)(0x80 | (c & 63)); }
+    } else if (*q == 'n' || *q == 't' || *q == 'r') out[o++] = ' ';
+    else if (*q) out[o++] = *q;
+    else break;
   }
+  out[o] = 0;
+}
+
+/* Wert von "key": "..." ab from (flache Suche). 0 = gefunden */
+static int json_key(const char *from, const char *key, char *out, size_t n) {
+  char pat[48];
+  snprintf(pat, sizeof pat, "\"%s\"", key);
+  for (const char *k = strstr(from, pat); k; k = strstr(k + 1, pat)) {
+    const char *p = k + strlen(pat);
+    while (isspace((unsigned char)*p)) p++;
+    if (*p++ != ':') continue;
+    while (isspace((unsigned char)*p)) p++;
+    if (*p != '"') continue;
+    json_str(p, out, n);
+    return out[0] ? 0 : -1;
+  }
+  return -1;
+}
+
+/* Position hinter "lang": (Objekt einer Sprache) oder NULL */
+static const char *json_lang(const char *buf, const char *lang) {
+  char pat[24];
+  snprintf(pat, sizeof pat, "\"%s\"", lang);
+  for (const char *k = strstr(buf, pat); k; k = strstr(k + 1, pat)) {
+    const char *p = k + strlen(pat);
+    while (isspace((unsigned char)*p)) p++;
+    if (*p == ':') { p++; while (isspace((unsigned char)*p)) p++; if (*p == '{') return p; }
+  }
+  return NULL;
+}
+
+static int name_from_json(const char *path, char *out, size_t n) {
+  static char buf[65536];
+  FILE *f = ropen(path);
+  if (!f) return -1;
+  size_t l = fread(buf, 1, sizeof buf - 1, f);
+  fclose(f);
+  buf[l] = 0;
+  const char *from;
+  char lang[16];
+  if ((from = json_lang(buf, "de-DE")) && !json_key(from, "titleName", out, n)) return 0;
+  if (!json_key(buf, "defaultLanguage", lang, sizeof lang) && (from = json_lang(buf, lang)) &&
+      !json_key(from, "titleName", out, n)) return 0;
+  return json_key(buf, "titleName", out, n);
+}
+
+/* param.sfo: Kopf "\0PSF", Schluessel- und Datentabelle, Eintraege a 16 Byte ab 0x14 */
+static int name_from_sfo(const char *path, char *out, size_t n) {
+  static unsigned char b[65536];
+  FILE *f = ropen(path);
+  if (!f) return -1;
+  size_t l = fread(b, 1, sizeof b, f);
+  fclose(f);
+  if (l < 20 || memcmp(b, "\0PSF", 4)) return -1;
+  uint32_t kt = b[8] | b[9] << 8 | b[10] << 16 | (uint32_t)b[11] << 24;
+  uint32_t dt = b[12] | b[13] << 8 | b[14] << 16 | (uint32_t)b[15] << 24;
+  uint32_t ne = b[16] | b[17] << 8 | b[18] << 16 | (uint32_t)b[19] << 24;
+  const char *want[] = { "TITLE_04", "TITLE" };   /* 04 = Deutsch */
+  for (int w = 0; w < 2; w++)
+    for (uint32_t i = 0; i < ne && 0x14 + i * 16 + 16 <= l; i++) {
+      unsigned char *e = b + 0x14 + i * 16;
+      uint32_t ko = e[0] | e[1] << 8, len = e[4] | e[5] << 8 | e[6] << 16 | (uint32_t)e[7] << 24;
+      uint32_t doff = e[12] | e[13] << 8 | e[14] << 16 | (uint32_t)e[15] << 24;
+      if (kt + ko >= l || dt + doff + len > l || len == 0) continue;
+      if (strncmp((char *)b + kt + ko, want[w], l - kt - ko) || b[kt + ko + strlen(want[w])]) continue;
+      size_t c = len < n ? len : n - 1;
+      memcpy(out, b + dt + doff, c);
+      out[c] = 0;
+      if (out[0]) return 0;
+    }
+  return -1;
+}
+
+static void game_name(const char *tid, char *out, size_t n) {
+  char p[400];
+  out[0] = 0;
+  for (size_t i = 0; i < NELEM(META_DIRS); i++) {
+    snprintf(p, sizeof p, "%s/%s/param.json", META_DIRS[i], tid);
+    if (!name_from_json(p, out, n)) return;
+    snprintf(p, sizeof p, "%s/%s/param.sfo", META_DIRS[i], tid);
+    if (!name_from_sfo(p, out, n)) return;
+  }
+  for (size_t i = 0; i < NELEM(APP_DIRS); i++) {
+    snprintf(p, sizeof p, "%s/%s/sce_sys/param.json", APP_DIRS[i], tid);
+    if (!name_from_json(p, out, n)) return;
+    snprintf(p, sizeof p, "%s/%s/sce_sys/param.sfo", APP_DIRS[i], tid);
+    if (!name_from_sfo(p, out, n)) return;
+  }
+  out[0] = 0;
+}
+
+/* Symbol eines Spiels oeffnen (oder NULL) */
+static FILE *game_icon(const char *tid) {
+  char p[400];
+  if (!valid_title(tid)) return NULL;
+  for (size_t i = 0; i < NELEM(META_DIRS); i++) {
+    snprintf(p, sizeof p, "%s/%s/icon0.png", META_DIRS[i], tid);
+    FILE *f = ropen(p);
+    if (f) return f;
+  }
+  for (size_t i = 0; i < NELEM(APP_DIRS); i++) {
+    snprintf(p, sizeof p, "%s/%s/sce_sys/icon0.png", APP_DIRS[i], tid);
+    FILE *f = ropen(p);
+    if (f) return f;
+  }
+  return NULL;
+}
+
+static int game_cmp(const void *a, const void *b) {
+  return strcasecmp(((const game_t *)a)->name, ((const game_t *)b)->name);
+}
+
+static void scan_dir_titles(const char *dir) {
+  char p[400];
+  snprintf(p, sizeof p, "%s%s", g_root, dir);
+  DIR *d = opendir(p);
+  if (!d) return;
+  struct dirent *e;
+  while ((e = readdir(d)) && g_ngames < MAX_GAMES) {
+    if (!valid_title(e->d_name) || !strncmp(e->d_name, "NPXS", 4)) continue;
+    int dup = 0;
+    for (int i = 0; i < g_ngames && !dup; i++) dup = !strcmp(g_games[i].title, e->d_name);
+    if (dup) continue;
+    memcpy(g_games[g_ngames].title, e->d_name, 10);   /* valid_title: genau 9 Zeichen + 0 */
+    g_ngames++;
+  }
+  closedir(d);
+}
+
+/* Liste der installierten Spiele (hoechstens alle 30 s neu einlesen) */
+static void scan_games(int force) {
+  if (!force && now_ms() - g_games_at < 30000) return;
+  g_ngames = 0;
+  for (size_t i = 0; i < NELEM(APP_DIRS); i++) scan_dir_titles(APP_DIRS[i]);
+  for (size_t i = 0; i < NELEM(META_DIRS); i++) scan_dir_titles(META_DIRS[i]);
+  for (int i = 0; i < g_ngames; i++) {
+    game_name(g_games[i].title, g_games[i].name, sizeof g_games[i].name);
+    if (!g_games[i].name[0]) snprintf(g_games[i].name, sizeof g_games[i].name, "%s", g_games[i].title);
+  }
+  qsort(g_games, (size_t)g_ngames, sizeof g_games[0], game_cmp);
+  g_games_at = now_ms();
+}
+
+static void title_name(const char *tid, char *out, size_t n) {
+  for (int i = 0; i < g_ngames; i++)
+    if (!strcmp(g_games[i].title, tid) && strcmp(g_games[i].name, tid)) { snprintf(out, n, "%s", g_games[i].name); return; }
+  game_name(tid, out, n);
+}
+
+static void api_games(sb_t *b) {
+  sb_add(b, "[", 1);
+  for (int i = 0; i < g_ngames; i++) {
+    sb_add(b, i ? ",{\"title\":" : "{\"title\":", i ? 10 : 9);
+    sb_str(b, g_games[i].title);
+    sb_add(b, ",\"name\":", 8);
+    sb_str(b, g_games[i].name);
+    sb_add(b, "}", 1);
+  }
+  sb_add(b, "]", 1);
 }
 
 static void api_state(sb_t *b) {
@@ -536,6 +716,31 @@ static void handle(int fd) {
     reply(fd, "200 OK", "text/html; charset=utf-8", (const char *)ui_html, ui_html_len);
     return;
   }
+  if (!strcmp(path, "/api/games")) {           /* ?neu=1 erzwingt neues Einlesen */
+    sb_t b = {0};
+    pthread_mutex_lock(&g_lock);
+    scan_games(q && strstr(q, "neu=1"));
+    api_games(&b);
+    pthread_mutex_unlock(&g_lock);
+    reply_json(fd, b.d ? b.d : "[]");
+    free(b.d);
+    return;
+  }
+  if (!strcmp(path, "/api/icon")) {            /* ?t=<TITLEID> */
+    char tid[16] = "";
+    if (q && !strncmp(q, "t=", 2)) snprintf(tid, sizeof tid, "%.9s", q + 2);
+    FILE *f = game_icon(tid);
+    if (!f) { reply(fd, "404 Not Found", "text/plain", "404", 3); return; }
+    static char img[1 << 20];
+    size_t n = fread(img, 1, sizeof img, f);
+    fclose(f);
+    char h[200];
+    int l = snprintf(h, sizeof h, "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: %zu\r\n"
+                     "Cache-Control: max-age=86400\r\nConnection: close\r\n\r\n", n);
+    send_all(fd, h, (size_t)l);
+    send_all(fd, img, n);
+    return;
+  }
   if (!strcmp(path, "/api/state")) {
     sb_t b = {0};
     pthread_mutex_lock(&g_lock); api_state(&b); pthread_mutex_unlock(&g_lock);
@@ -609,6 +814,7 @@ int main(void) {
   int port = HTTP_PORT;
   if ((e = getenv("GAMEAUTOLOAD_BASE")))    snprintf(g_base, sizeof g_base, "%s", e);
   if ((e = getenv("GAMEAUTOLOAD_SANDBOX"))) snprintf(g_sandbox, sizeof g_sandbox, "%s", e);
+  if ((e = getenv("GAMEAUTOLOAD_ROOT")))    snprintf(g_root, sizeof g_root, "%s", e);
   if ((e = getenv("GAMEAUTOLOAD_PORT")))    port = atoi(e);
   signal(SIGPIPE, SIG_IGN);
 
