@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 /*
  * GameAutoload – startet Payloads automatisch, sobald ein bestimmtes Spiel geoeffnet wird
  * (Payload fuer ps5-payload-sdk)
@@ -21,6 +22,7 @@
  *                            (verhindert Doppelstart von Diensten wie SchneekettenMOD, 9478)
  *   loader.txt     anderer Port des ELF-Loaders (Standard 9021)
  *   settings.txt   browser=vollbild|normal|aus (Browser-Ansicht, siehe unten)
+ *   wbf/           eingebettete web-browser-fullscreen.elf / web-browser-restore.elf
  *   events.log     Ereignisprotokoll
  *   alive.txt      Lebenszeichen alle 10 s bzw. "sauber ..." nach regulaerem Ende
  *
@@ -1022,12 +1024,77 @@ static void scan_payloads(int force) {
 }
 
 /* ------------------------------------------------------------ Browser-Ansicht
- * Nutzt die Payloads von owendswang/ps5-web-browser-fullscreen (ueber Payload Manager NG installiert):
+ * Nutzt die Payloads von owendswang/ps5-web-browser-fullscreen (GPL-3.0). Sie sind in GameAutoload eingebettet
+ * (make wbf, Commit in vendor/WBF_COMMIT) und werden beim Start nach /data/GameAutoload/wbf/ geschrieben;
+ * fehlen sie (Build ohne make wbf), werden sie im Payload Manager NG gesucht:
  *   web-browser-fullscreen*.elf  -> Browser 1920x1080 ohne Rahmen (gilt fuer alle Seiten, bis zum Neustart)
  *   web-browser-restore*.elf     -> normale Ansicht
  * Modus in settings.txt (browser=vollbild|normal|aus). "vollbild" wird bei jedem Start von GameAutoload
  * angewendet (nach einem Neustart der PS5 ist der Patch weg). Wirkt erst nach Schliessen/Oeffnen des Browsers. */
 static char g_browser[16] = "vollbild";
+
+#ifndef WBF_COMMIT
+#define WBF_COMMIT ""
+#endif
+#ifdef WBF_EMBED
+__asm__(".section .rodata\n.balign 16\n"
+        ".global wbf_fs_start\nwbf_fs_start:\n.incbin \"" WBF_PATH "/web-browser-fullscreen.elf\"\n.global wbf_fs_end\nwbf_fs_end:\n"
+        ".balign 16\n"
+        ".global wbf_rs_start\nwbf_rs_start:\n.incbin \"" WBF_PATH "/web-browser-restore.elf\"\n.global wbf_rs_end\nwbf_rs_end:\n"
+        ".previous\n");
+extern const unsigned char wbf_fs_start[], wbf_fs_end[], wbf_rs_start[], wbf_rs_end[];
+#endif
+static char g_wbf_fs[400] = "", g_wbf_rs[400] = "";   /* abgelegte eingebettete Payloads (leer = nicht vorhanden) */
+
+#ifdef WBF_EMBED
+/* Datei nur schreiben, wenn sie fehlt oder anders ist */
+static int write_blob(const char *path, const unsigned char *d, size_t n) {
+  FILE *f = fopen(path, "rb");
+  if (f) {
+    static unsigned char cmpbuf[65536];
+    size_t off = 0, r;
+    int same = 1;
+    while (same && (r = fread(cmpbuf, 1, sizeof cmpbuf, f)) > 0) {
+      if (off + r > n || memcmp(cmpbuf, d + off, r)) same = 0;
+      off += r;
+    }
+    fclose(f);
+    if (same && off == n) return 0;
+  }
+  char tmp[420];
+  snprintf(tmp, sizeof tmp, "%s.tmp", path);
+  f = fopen(tmp, "wb");
+  if (!f) return -1;
+  int ok = fwrite(d, 1, n, f) == n;
+  if (fclose(f) || !ok) { unlink(tmp); return -1; }
+  chmod(tmp, 0755);
+  return rename(tmp, path);
+}
+#endif
+
+static void install_wbf(void) {
+#ifdef WBF_EMBED
+  char dir[320], fs[400], rs[400];
+  snprintf(dir, sizeof dir, "%s/wbf", g_base);
+  mkdirs(dir);
+  snprintf(fs, sizeof fs, "%.300s/web-browser-fullscreen.elf", dir);
+  snprintf(rs, sizeof rs, "%.300s/web-browser-restore.elf", dir);
+  if (!write_blob(fs, wbf_fs_start, (size_t)(wbf_fs_end - wbf_fs_start)) &&
+      !write_blob(rs, wbf_rs_start, (size_t)(wbf_rs_end - wbf_rs_start))) {
+    snprintf(g_wbf_fs, sizeof g_wbf_fs, "%s", fs);
+    snprintf(g_wbf_rs, sizeof g_wbf_rs, "%s", rs);
+  } else ev("Eingebaute Vollbild-Payloads konnten nicht abgelegt werden (%s)", dir);
+#endif
+}
+
+/* Pfad der Vollbild- bzw. Restore-Payload: eingebaut, sonst aus dem Payload Manager. 1 = eingebaut */
+static int find_payload_file(const char *w1, const char *w2, char *out, size_t n);
+static int browser_elf(int full, char *out, size_t n) {
+  const char *e = full ? g_wbf_fs : g_wbf_rs;
+  if (e[0] && fsize(e) > 0) { snprintf(out, n, "%s", e); return 1; }
+  if (find_payload_file("browser", full ? "fullscreen" : "restore", out, n)) out[0] = 0;
+  return 0;
+}
 static long long g_browser_due = -1;       /* geplantes Anwenden beim Start */
 static char g_browser_last[160] = "";      /* letzte Rueckmeldung als Kuerzel (Text macht die Oberflaeche) */
 
@@ -1083,7 +1150,8 @@ static int apply_browser(const char *mode) {
   char elf[600], err[128];
   if (!strcmp(mode, "aus")) { snprintf(g_browser_last, sizeof g_browser_last, "aus"); return 0; }
   int full = !strcmp(mode, "vollbild");
-  if (find_payload_file("browser", full ? "fullscreen" : "restore", elf, sizeof elf)) {
+  browser_elf(full, elf, sizeof elf);
+  if (!elf[0]) {
     snprintf(g_browser_last, sizeof g_browser_last, "fehlt-%s", full ? "fullscreen" : "restore");
     ev("Browser-Ansicht: web-browser-%s.elf nicht gefunden", full ? "fullscreen" : "restore");
     return -1;
@@ -1100,13 +1168,14 @@ static int apply_browser(const char *mode) {
 
 static void api_state(sb_t *b) {
   char fs[600] = "", rs[600] = "";
-  find_payload_file("browser", "fullscreen", fs, sizeof fs);
-  find_payload_file("browser", "restore", rs, sizeof rs);
+  int emb = browser_elf(1, fs, sizeof fs);
+  browser_elf(0, rs, sizeof rs);
   sb_addf(b, "{\"version\":\"" VERSION "\",\"loader_port\":%d,\"browser\":", g_loader_port);
   sb_str(b, g_browser);
   sb_add(b, ",\"browser_fs\":", 14); sb_str(b, fs);
   sb_add(b, ",\"browser_rs\":", 14); sb_str(b, rs);
   sb_add(b, ",\"browser_msg\":", 15); sb_str(b, g_browser_last);
+  sb_addf(b, ",\"browser_embedded\":%d,\"wbf_commit\":\"%.12s\"", emb, WBF_COMMIT);
   sb_add(b, ",\"rules\":[", 10);
   for (int i = 0; i < g_nrules; i++) {
     rule_t *r = &g_rules[i];
@@ -1356,6 +1425,7 @@ int main(void) {
   snprintf(g_rules_path, sizeof g_rules_path, "%s/rules.txt", g_base);
   load_rules();
   load_settings();
+  install_wbf();
   if (!strcmp(g_browser, "vollbild")) g_browser_due = now_ms() + 3000;
   setsid();   /* eigene Sitzung: Signale an die Prozessgruppe des Starters erreichen uns nicht */
 

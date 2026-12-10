@@ -2,3 +2,4 @@
 *.host
 dist/
 GameAutoload*.elf.json
+vendor/wbf/

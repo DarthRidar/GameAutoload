@@ -36,6 +36,12 @@ In C-Kommentaren und Benachrichtigungen ohne Umlaute schreiben (ae/oe/ue), in HT
 - Medien-Kachel: `tile/param.json` (eigene Titel-ID, `deeplinkUri` = `http://127.0.0.1:<Port>/`) + `tile/icon0.png` (512×512,
   Quelle `icon.svg`); die CI baut daraus mit kvnhrt/ps5-browser-app `<Name>_PS5.pkg` und hängt es an jedes Release.
 
+## Lizenz & eingebettete Software
+- GameAutoload ist **GPL-3.0-or-later** (bettet owendswang/ps5-web-browser-fullscreen ein). Neue Dateien mit `SPDX-License-Identifier`.
+- Eingebettete Fremd-Payloads: fester Commit in `vendor/<NAME>_COMMIT`, unverändert gebaut (`make wbf`), per `.incbin` eingebettet,
+  zur Laufzeit nach `/data/GameAutoload/<name>/` geschrieben und als eigener Prozess über elfldr gestartet (nie im eigenen Prozess).
+  Herkunft/Lizenz in `THIRD_PARTY_NOTICES.md` pflegen.
+
 ## Build & Release
 - `VERSION`-Datei (z. B. `0.1.0`) ist die einzige Versionsquelle. Payload-Datei heißt immer `<Name>_vX.Y.Z.elf`.
 - Makefile-Ziele: `all`, `deploy` (FTP Port 2121 in den pldmgr-Ordner, alte Versionen löschen, `.elf.json` per `mkjson.py`),

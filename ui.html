@@ -206,9 +206,11 @@ async function quit(){if(!await ask('GameAutoload beenden? Spiele lösen dann ke
 function drawBrowser(){
   document.querySelectorAll('#bseg button').forEach(b=>b.classList.toggle('sel',b.dataset.m===S.browser));
   const fs=S.browser_fs,rs=S.browser_rs,src='https://github.com/owendswang/ps5-web-browser-fullscreen';
-  let h=(fs?'<span class="ok">✓ '+esc(fs.split('/').pop())+'</span>':'<span class="bad">✗ web-browser-fullscreen.elf fehlt</span>')+' · '+
+  let h;
+  if(S.browser_embedded&&fs&&rs)h='<span class="ok">✓ eingebaut</span> – ps5-web-browser-fullscreen von owendswang (GPL-3.0), Stand '+esc(S.wbf_commit.slice(0,7));
+  else{h=(fs?'<span class="ok">✓ '+esc(fs.split('/').pop())+'</span>':'<span class="bad">✗ web-browser-fullscreen.elf fehlt</span>')+' · '+
         (rs?'<span class="ok">✓ '+esc(rs.split('/').pop())+'</span>':'<span class="bad">✗ web-browser-restore.elf fehlt</span>');
-  if(!fs||!rs)h+='<br>In Payload Manager NG als Quelle hinzufügen: <b>'+src+'</b>';
+   if(!fs||!rs)h+='<br>In Payload Manager NG als Quelle hinzufügen: <b>'+src+'</b>';}
   h+='<br>'+(S.browser==='vollbild'?'Vollbild wird bei jedem Start von GameAutoload automatisch angewendet.':S.browser==='normal'?'Normale Ansicht wird beim Umschalten angewendet.':'GameAutoload verändert die Browser-Ansicht nicht.');
   const M={'vollbild-ok':'Vollbild angewendet – Browser schließen und neu öffnen.','normal-ok':'Normale Ansicht angewendet – Browser schließen und neu öffnen.',
     'fehlt-fullscreen':'web-browser-fullscreen.elf nicht gefunden.','fehlt-restore':'web-browser-restore.elf nicht gefunden.','aus':''};
