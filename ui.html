@@ -11,8 +11,7 @@ background:radial-gradient(1200px 600px at 85% -10%,#1b4fb066,transparent),radia
 main{max-width:1840px;margin:0 auto;padding:28px 28px 60px}
 .layout{display:grid;grid-template-columns:minmax(0,1fr) 420px;gap:18px;align-items:start}
 @media(max-width:1250px){.layout{grid-template-columns:minmax(0,1fr)}}
-#rules{display:grid;grid-template-columns:repeat(auto-fill,minmax(600px,1fr));gap:14px}
-@media(max-width:700px){#rules{grid-template-columns:minmax(0,1fr)}}
+#rules{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 #rules .rule{margin:0}
 .seg{display:flex;gap:0}.seg button{flex:1;border-radius:0}.seg button:first-child{border-radius:10px 0 0 10px}.seg button:last-child{border-radius:0 10px 10px 0}
 .seg button.sel{background:linear-gradient(180deg,#3d97ff,#1e6fe0);border-color:#5aa8ff;font-weight:600}
@@ -33,23 +32,34 @@ button.on{background:#0f3b2a;border-color:var(--ok)}
 button:hover{filter:brightness(1.15)}
 button:focus,input:focus{outline:3px solid var(--ice);outline-offset:2px}
 input[type=text]{font:inherit;color:var(--txt);background:#081229;border:1px solid var(--line);border-radius:10px;padding:10px 12px;min-width:0}
-.rule{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px;background:#081229aa}
+.rule{border:1px solid var(--line);border-radius:14px;padding:20px 24px;margin-bottom:10px;background:#081229aa}
+.rhead{display:flex;align-items:center;gap:18px;flex-wrap:wrap;padding-bottom:14px}
+.rhead .acts{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap}
+.rhead b{font-size:21px}
 .rule.off{opacity:.6}
-.prow{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px 10px;align-items:center;padding:10px 0;border-top:1px solid #1f3a6e66}
-.prow .num{grid-row:1/3}.prow .pmain{grid-column:2;grid-row:1}.prow>.row{grid-column:3;grid-row:1}
-.popts{grid-column:2/4;grid-row:2;display:flex;gap:16px;flex-wrap:wrap}
-.popts{align-items:center}.popts label.sm{flex-direction:row;align-items:center;gap:8px}.popts label.sm input{width:80px;padding:7px 10px}
-.prow.off{opacity:.55}.num{color:var(--ice);font-weight:700;text-align:center}
-.pmain{display:flex;flex-direction:column;gap:6px;min-width:0}
+.prow{display:grid;grid-template-columns:44px minmax(260px,1fr) 130px 130px 180px 262px;column-gap:22px;row-gap:8px;align-items:center;padding:16px 6px;border-top:1px solid #1f3a6e66}
+.prow .ctl{display:flex;gap:10px;align-items:center;justify-content:flex-end}
+.prow .popts>button{width:100%}
+.popts{display:contents}
+.prow.off{opacity:.55}.num{color:var(--ice);font-weight:700;text-align:center;font-size:20px}
+.pmain{display:flex;flex-direction:column;gap:8px;min-width:0}
 .pmain .dim{overflow-wrap:anywhere}
-label.sm{display:flex;flex-direction:column;gap:4px;color:var(--dim);font-size:13px}
+label.sm{display:flex;flex-direction:column;gap:6px;color:var(--dim);font-size:13px}
 label.sm input{width:100%}
+/* weniger Platz: zweizeilig (Auswahl + Knöpfe oben, Einstellungen darunter) */
+@media(max-width:1099px),(min-width:1251px) and (max-width:1549px){
+ .prow{grid-template-columns:40px minmax(0,1fr) auto;column-gap:16px}
+ .prow .num{grid-row:1/3}.prow .pmain{grid-column:2;grid-row:1}.prow .ctl{grid-column:3;grid-row:1}
+ .popts{display:flex;grid-column:2/4;grid-row:2;gap:18px;flex-wrap:wrap;align-items:center}
+ .popts label.sm{flex-direction:row;align-items:center;gap:8px}.popts label.sm input{width:90px;padding:7px 10px}
+ .prow .popts>button{width:auto}
+}
 select{font:inherit;color:var(--txt);background:#081229;border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
 select:focus{outline:3px solid var(--ice);outline-offset:2px}
 button.small{padding:7px 12px;font-size:14px}
 .proc{font-size:14px;margin:4px 0 0 6px}.rgame{margin-bottom:10px}
 button:disabled{opacity:.35;cursor:default}
-@media(max-width:700px){.prow>.row{grid-column:2/4;grid-row:3}}
+@media(max-width:700px){.prow .ctl{grid-column:2/4;grid-row:3}.rhead .acts{margin-left:0}}
 .grid{display:grid;grid-template-columns:150px 1fr;gap:8px 12px;align-items:center;margin-top:10px}
 .grid label{color:var(--dim);font-size:14px}
 .ok{color:var(--ok)}.bad{color:var(--bad)}.dim{color:var(--dim);font-size:14px}
@@ -61,7 +71,7 @@ button:disabled{opacity:.35;cursor:default}
 .games{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:14px}
 .game{display:flex;flex-direction:column;align-items:center;gap:8px;padding:10px;text-align:center;font-size:14px;line-height:1.25}
 .game img,.gicon{width:96px;height:96px;border-radius:12px;object-fit:cover;background:#081229;border:1px solid var(--line)}
-.gicon.sm{width:56px;height:56px;border-radius:10px;flex:none}
+.gicon.sm{width:72px;height:72px;border-radius:12px;flex:none}
 .game small{color:var(--dim)}
 .ghead{display:flex;align-items:center;gap:12px}
 pre{margin:0;white-space:pre-wrap;font:13px/1.4 ui-monospace,monospace;color:var(--dim);max-height:420px;overflow:auto}
@@ -135,9 +145,9 @@ function elfInfo(r){if(!r.path)return'<span class="dim">Noch keine Payload gewä
 function draw(){
   const G2=groups();
   $('rules').innerHTML=G2.length?G2.map(g=>{const on=g.rows.some(i=>R[i].on);return `<div class="rule${on?'':' off'}">
-   <div class="row"><span class="ghead"><img class="gicon sm" src="/api/icon?t=${esc(g.title)}" onerror="this.style.visibility='hidden'">
-    <span><b style="font-size:18px">${esc(g.name||g.title)}</b><br><span class="dim">${esc(g.title)} · ${g.rows.length} Payload${g.rows.length==1?'':'s'}</span></span></span>
-   <span style="margin-left:auto" class="row"><button onclick="runT('${esc(g.title)}')">Jetzt starten</button>
+   <div class="rhead"><span class="ghead"><img class="gicon sm" src="/api/icon?t=${esc(g.title)}" onerror="this.style.visibility='hidden'">
+    <span><b>${esc(g.name||g.title)}</b><br><span class="dim">${esc(g.title)} · ${g.rows.length} Payload${g.rows.length==1?'':'s'}</span></span></span>
+   <span class="acts"><button onclick="runT('${esc(g.title)}')">Jetzt starten</button>
     <button onclick="openPick('${esc(g.title)}')">Spiel ändern</button><button class="del" onclick="delG('${esc(g.title)}')">Spiel entfernen</button></span></div>
    ${g.rows.map((i,n)=>{const r=R[i];const custom=r.path&&!(S.payloads||[]).some(p=>p.path===r.path)||r.custom;return `<div class="prow${r.on?'':' off'}">
     <span class="num">${n+1}</span>
@@ -147,10 +157,10 @@ function draw(){
     <div class="popts"><label class="sm">Verzögerung (ms)<input type="text" value="${r.delay||0}" oninput="set(${i},'delay',parseInt(this.value)||0)"></label>
      <label class="sm">Port-Sperre<input type="text" value="${r.port||''}" placeholder="–" oninput="set(${i},'port',parseInt(this.value)||0)"></label>
      <button class="small${r.stop!==0?' on':''}" onclick="togStop(${i})" title="Beim Schließen des Spiels diese Payload beenden">${r.stop!==0?'■ Endet mit Spiel':'▶ Läuft weiter'}</button></div>
-    <span class="row"><button class="${r.on?'on':''}" onclick="tog(${i})">${r.on?'Aktiv':'Aus'}</button>
+    <span class="ctl"><button class="${r.on?'on':''}" onclick="tog(${i})">${r.on?'Aktiv':'Aus'}</button>
      <button onclick="mv(${i},-1)"${n?'':' disabled'} title="nach oben">▲</button><button onclick="mv(${i},1)"${n<g.rows.length-1?'':' disabled'} title="nach unten">▼</button>
      <button class="del" onclick="delr(${i})" title="Payload entfernen">✕</button></span></div>`}).join('')}
-   <div class="row" style="margin-top:8px"><button onclick="addPl('${esc(g.title)}')">+ Payload</button></div>
+   <div class="row" style="margin-top:14px"><button onclick="addPl('${esc(g.title)}')">+ Payload</button></div>
    </div>`}).join(''):'<div class="dim">Noch keine Spiele. Mit „+ Spiel hinzufügen“ ein Spiel auswählen.</div>';
 }
 function set(i,k,v){R[i][k]=v;dirty=true;$('msg').textContent='Ungespeicherte Änderungen';}
