@@ -23,6 +23,9 @@ Beispiel: SnowRunner (`PPSA04930`) wird gestartet → GameAutoload schickt
   Spiel antippen statt Title-ID eintippen; Suche, „Neu einlesen“ und manuelle Title-ID als Rückfall
 - **Mehrere Payloads pro Spiel:** eine Karte je Spiel, Payloads per Auswahlliste hinzufügen, Reihenfolge mit ▲/▼ –
   sie starten in dieser Reihenfolge (mind. 0,3 s Abstand), jede einzeln an/aus schaltbar
+- **Payloads enden mit dem Spiel:** wird das Spiel geschlossen, beendet GameAutoload genau die Prozesse, die es für dieses
+  Spiel gestartet hat (erst sauber per SIGTERM, nach 5 s notfalls hart). Pro Payload abschaltbar („Läuft weiter“).
+  Payloads, die schon vorher liefen (z. B. per Port-Sperre übersprungen), bleiben unberührt.
 - „Jetzt starten“ startet alle aktiven Payloads eines Spiels zum Testen
 - Pfad darf eine `.elf` **oder ein Ordner** sein – dann wird die neueste `.elf` darin genommen
   (z. B. `/data/pldmgr/payloads/SchneekettenMOD/`, bleibt nach Updates gültig)
@@ -74,7 +77,7 @@ Die Kachel startet die Payload nicht selbst – GameAutoload muss laufen (Autolo
 
 | Datei | Inhalt |
 |---|---|
-| `rules.txt` | eine Zeile je Payload: `an\|TITLEID\|Name\|Pfad\|Verzögerung ms\|Port` – gleiche TITLEID = mehrere Payloads, Reihenfolge = Startreihenfolge |
+| `rules.txt` | eine Zeile je Payload: `an\|TITLEID\|Name\|Pfad\|Verzögerung ms\|Port\|mit Spiel beenden (1/0)` – gleiche TITLEID = mehrere Payloads, Reihenfolge = Startreihenfolge |
 | `settings.txt` | `browser=vollbild\|normal\|aus` – Browser-Ansicht |
 | `loader.txt` | anderer Port des ELF-Loaders (Standard `9021`) |
 | `events.log` | Ereignisprotokoll |
@@ -102,6 +105,9 @@ ein Release `vX.Y.Z (Beta)` mit `.elf`, `.elf.json` und der Kachel `GameAutoload
 (kein Pre-Release, sonst sieht Payload Manager NG es nicht). Neue Version = `VERSION` erhöhen und pushen.
 
 ## Hinweise
+
+- GameAutoload startet Payloads über den Pfad-Modus des ELF-Loaders (`file:/pfad/x.elf`). Dann trägt der Prozess den
+  Dateinamen und lässt sich dem Spiel zuordnen. Ältere Loader ohne diesen Modus bekommen die Datei wie bisher als Bytes.
 
 - Der Start erfolgt, sobald das Spiel läuft – Payloads, die *vor* dem Laden der Spieldaten etwas
   ändern müssen, sollten selbst dauerhaft laufen oder die Verzögerung 0 nutzen.

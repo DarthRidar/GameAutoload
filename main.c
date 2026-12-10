@@ -45,6 +45,10 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
+#ifdef PS5_BUILD
+#include <sys/sysctl.h>
+#include <sys/user.h>
+#endif
 #include <time.h>
 
 #ifdef PS5_BUILD
@@ -71,6 +75,7 @@ typedef struct {
   char path[256];
   int delay;       /* ms */
   int port;        /* 0 = keine Pruefung */
+  int stop;        /* 1 = beim Spielende beenden (Standard) */
 } rule_t;
 
 typedef struct { int rule; long long due; char title[16]; } pend_t;
@@ -180,12 +185,12 @@ static void clean_field(char *s) {   /* Trennzeichen und Steuerzeichen entfernen
 
 /* ------------------------------------------------------------ Regeln */
 static int parse_rule(char *line, rule_t *r) {
-  char *f[6] = {0};
+  char *f[7] = {0};
   int n = 0;
   line[strcspn(line, "\r\n")] = 0;
   if (!line[0] || line[0] == '#') return -1;
   f[n++] = line;
-  for (char *p = line; *p && n < 6; p++) if (*p == '|') { *p = 0; f[n++] = p + 1; }
+  for (char *p = line; *p && n < 7; p++) if (*p == '|') { *p = 0; f[n++] = p + 1; }
   if (n < 4) return -1;
   memset(r, 0, sizeof *r);
   r->on = atoi(f[0]) ? 1 : 0;
@@ -195,6 +200,7 @@ static int parse_rule(char *line, rule_t *r) {
   snprintf(r->path, sizeof r->path, "%s", f[3]);   clean_field(r->path);
   r->delay = n > 4 ? atoi(f[4]) : 0;
   r->port  = n > 5 ? atoi(f[5]) : 0;
+  r->stop  = n > 6 ? (atoi(f[6]) ? 1 : 0) : 1;   /* aeltere Regeln ohne Feld: beenden */
   if (r->delay < 0) r->delay = 0;
   if (r->delay > 600000) r->delay = 600000;
   if (r->port < 0 || r->port > 65535) r->port = 0;
@@ -232,10 +238,10 @@ static void load_rules(void) {
 static int save_rules(void) {
   static char buf[32768];
   size_t o = (size_t)snprintf(buf, sizeof buf,
-    "# GameAutoload-Regeln: an|TITLEID|Name|Pfad (.elf oder Ordner)|Verzoegerung ms|Port (0 = keine Pruefung)\n");
+    "# GameAutoload-Regeln: an|TITLEID|Name|Pfad (.elf oder Ordner)|Verzoegerung ms|Port (0 = keine Pruefung)|beim Spielende beenden (1/0)\n");
   for (int i = 0; i < g_nrules && o < sizeof buf; i++) {
     rule_t *r = &g_rules[i];
-    o += (size_t)snprintf(buf + o, sizeof buf - o, "%d|%s|%s|%s|%d|%d\n", r->on, r->title, r->name, r->path, r->delay, r->port);
+    o += (size_t)snprintf(buf + o, sizeof buf - o, "%d|%s|%s|%s|%d|%d|%d\n", r->on, r->title, r->name, r->path, r->delay, r->port, r->stop);
   }
   return write_text(g_rules_path, buf);
 }
@@ -284,8 +290,46 @@ static int port_in_use(int port) {
   return 1;
 }
 
-/* ELF an den Loader schicken. 0 = ok */
-static int send_elf(const char *elf, char *err, size_t en) {
+/* Pfad-Modus: "file:/pfad/x.elf?pipe=0\n" -> elfldr liest die Datei selbst und benennt den Prozess
+   nach dem Dateinamen (bei rohen Bytes hiesse jeder Prozess "payload.elf").
+   0 = ok, -1 = Fehler, -2 = Loader kennt den Pfad-Modus nicht (dann rohe Bytes senden) */
+static int send_uri(const char *elf, char *err, size_t en) {
+  char line[1400];
+  size_t o = (size_t)snprintf(line, sizeof line, "file:");
+  for (const char *c = elf; *c && o + 8 < sizeof line; c++) {
+    unsigned char ch = (unsigned char)*c;
+    if (ch <= ' ' || ch == '%' || ch == '?' || ch == '#' || ch >= 127) o += (size_t)snprintf(line + o, sizeof line - o, "%%%02X", ch);
+    else line[o++] = (char)ch;
+  }
+  o += (size_t)snprintf(line + o, sizeof line - o, "?pipe=0\n");
+  int s = tcp_connect_local(g_loader_port);
+  if (s < 0) { snprintf(err, en, "ELF-Loader auf Port %d nicht erreichbar", g_loader_port); return -1; }
+  if (send(s, line, o, 0) != (ssize_t)o) { close(s); snprintf(err, en, "Senden abgebrochen"); return -1; }
+  shutdown(s, SHUT_WR);
+  /* Fehlermeldungen schreibt elfldr zurueck; bei Erfolg (pipe=0) kommt nichts */
+  struct timeval tv = { 0, 600000 };
+  setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+  char resp[160];
+  ssize_t r = recv(s, resp, sizeof resp - 1, 0);
+  close(s);
+  if (r > 0) {
+    resp[r] = 0;
+    if (strstr(resp, "Unknown payload format")) return -2;
+    if (strstr(resp, "Error")) { snprintf(err, en, "ELF-Loader: %.80s", resp); return strstr(resp, "URI") ? -2 : -1; }
+  }
+  return 0;
+}
+
+/* ELF an den Loader schicken. 0 = ok. named = 1, wenn der Prozess den Dateinamen traegt */
+static int send_elf_raw(const char *elf, char *err, size_t en);
+static int send_elf(const char *elf, char *err, size_t en, int *named) {
+  int rc = send_uri(elf, err, en);
+  if (named) *named = rc == 0;
+  if (rc != -2) return rc;
+  return send_elf_raw(elf, err, en);
+}
+
+static int send_elf_raw(const char *elf, char *err, size_t en) {
   int fd = open(elf, O_RDONLY);
   if (fd < 0) { snprintf(err, en, "Datei nicht lesbar"); return -1; }
   int s = tcp_connect_local(g_loader_port);
@@ -310,6 +354,215 @@ static int send_elf(const char *elf, char *err, size_t en) {
   return rc;
 }
 
+/* ------------------------------------------------------------ Gestartete Prozesse
+ * Nach dem Senden einer ELF wird der neu entstandene Prozess erfasst: Prozessliste vorher merken,
+ * danach einige Sekunden lang neue PIDs mit passendem Namen zuordnen (Name = ELF-Dateiname, vom
+ * System auf 19 Zeichen gekuerzt; bei altem Loader ohne Pfad-Modus "payload.elf"). Jeder Start bekommt
+ * genau einen Prozess, dazu dessen Kindprozesse. Beim Spielende: SIGTERM, nach 5 s noch lebend -> SIGKILL.
+ * Erkennung ueber PID + Startzeit. Payloads, die schon vorher liefen, bleiben unberuehrt. */
+#define MAX_PROC  2048
+#define MAX_TRACK 64
+#define MAX_CAPT  16
+typedef struct { int pid, ppid, zombie; long long start; char name[24]; } proc_t;
+typedef struct { int pid; long long start; char name[24]; char title[16]; char label[64]; int stop; long long kill_at; int termed; } track_t;
+typedef struct { char base[128]; char title[16]; char label[64]; int stop, got; long long until; int nbefore; int before[MAX_PROC]; } capt_t;
+static proc_t g_procs[MAX_PROC];
+static track_t g_track[MAX_TRACK];
+static int g_ntrack;
+static capt_t g_capt[MAX_CAPT];
+static int g_ncapt;
+
+static int proc_list(proc_t *out, int max) {
+  int n = 0;
+#ifdef PS5_BUILD
+  int mib[4] = { CTL_KERN, KERN_PROC, KERN_PROC_PROC, 0 };
+  size_t len = 0;
+  if (sysctl(mib, 4, NULL, &len, NULL, 0) || !len) return 0;
+  len += len / 4;                                /* Luft fuer neue Prozesse */
+  static unsigned char *buf;
+  static size_t cap;
+  if (len > cap) { unsigned char *nb = realloc(buf, len); if (!nb) return 0; buf = nb; cap = len; }
+  size_t used = cap;
+  if (sysctl(mib, 4, buf, &used, NULL, 0)) return 0;
+  for (size_t o = 0; o + sizeof(int) <= used && n < max; ) {
+    struct kinfo_proc *k = (struct kinfo_proc *)(buf + o);
+    if (k->ki_structsize <= 0 || o + (size_t)k->ki_structsize > used) break;
+    out[n].pid = k->ki_pid;
+    out[n].ppid = k->ki_ppid;
+    out[n].zombie = k->ki_stat == SZOMB;          /* beendet, aber noch nicht abgeholt */
+    out[n].start = (long long)k->ki_start.tv_sec * 1000000 + k->ki_start.tv_usec;
+    memcpy(out[n].name, k->ki_comm, sizeof out[n].name - 1 < sizeof k->ki_comm ? sizeof out[n].name - 1 : sizeof k->ki_comm);
+    out[n].name[sizeof out[n].name - 1] = 0;
+    n++;
+    o += (size_t)k->ki_structsize;
+  }
+#else
+  /* Host-Test: /proc/<pid>/stat = "pid (comm) S ppid ..." */
+  DIR *d = opendir("/proc");
+  if (!d) return 0;
+  struct dirent *e;
+  while ((e = readdir(d)) && n < max) {
+    if (!isdigit((unsigned char)e->d_name[0])) continue;
+    char p[64], line[512];
+    snprintf(p, sizeof p, "/proc/%.20s/stat", e->d_name);
+    FILE *f = fopen(p, "r");
+    if (!f) continue;
+    size_t l = fread(line, 1, sizeof line - 1, f);
+    fclose(f);
+    line[l] = 0;
+    char *a = strchr(line, '('), *b = strrchr(line, ')');
+    if (!a || !b || b < a) continue;
+    out[n].pid = atoi(line);
+    size_t nl = (size_t)(b - a - 1);
+    if (nl > sizeof out[n].name - 1) nl = sizeof out[n].name - 1;
+    memcpy(out[n].name, a + 1, nl);
+    out[n].name[nl] = 0;
+    out[n].ppid = b[2] && b[3] ? atoi(b + 4) : 0;
+    out[n].zombie = b[2] == 'Z' || b[2] == 'X';
+    out[n].start = 0;                             /* Feld 22 (starttime) */
+    { const char *q = b + 2; for (int fld = 3; *q && fld < 22; q++) if (*q == ' ') fld++; out[n].start = atoll(q); }
+    n++;
+  }
+  closedir(d);
+#endif
+  return n;
+}
+
+/* Prozessname passt zur ELF? Name ist ein (gekuerzter) Anfang des Dateinamens */
+static int name_matches(const char *pname, const char *base) {
+  size_t l = strlen(pname), bl = strlen(base);
+  if (l < 3) return 0;
+  if (!strncmp(pname, base, l) && (l >= 15 || l == bl)) return 1;    /* gekuerzt oder gleich */
+  /* ohne ".elf" gestartet */
+  return bl > 4 && l == bl - 4 && !strncmp(pname, base, l);
+}
+
+/* lebt dieser Prozess noch? PID + Startzeit (PID koennte neu vergeben sein; der Name darf sich
+   aendern, manche Payloads benennen sich nach dem Start selbst um) */
+static int alive_in(int n, int pid, long long start) {
+  for (int i = 0; i < n; i++) if (g_procs[i].pid == pid) return !g_procs[i].zombie && g_procs[i].start == start;
+  return 0;
+}
+
+static void track_add(int pid, long long start, const char *name, capt_t *c) {
+  if (pid == getpid()) return;
+  for (int i = 0; i < g_ntrack; i++) if (g_track[i].pid == pid) return;
+  if (g_ntrack >= MAX_TRACK) return;
+  track_t *t = &g_track[g_ntrack++];
+  memset(t, 0, sizeof *t);
+  t->pid = pid;
+  t->start = start;
+  snprintf(t->name, sizeof t->name, "%s", name);
+  snprintf(t->title, sizeof t->title, "%s", c->title);
+  snprintf(t->label, sizeof t->label, "%s", c->label);
+  t->stop = c->stop;
+  ev("%s laeuft als PID %d (%s)", c->label, pid, name);
+}
+
+/* vor dem Senden: Momentaufnahme fuer die Zuordnung */
+static int capture_begin(const char *base, const rule_t *r) {
+  if (g_ncapt >= MAX_CAPT) return 0;
+  capt_t *c = &g_capt[g_ncapt++];
+  snprintf(c->base, sizeof c->base, "%.127s", base);
+  snprintf(c->title, sizeof c->title, "%s", r->title);
+  snprintf(c->label, sizeof c->label, "%.63s", base);
+  c->stop = r->stop;
+  c->got = 0;
+  c->until = now_ms() + 6000;
+  int n = proc_list(g_procs, MAX_PROC);
+  c->nbefore = 0;
+  for (int i = 0; i < n && c->nbefore < MAX_PROC; i++) c->before[c->nbefore++] = g_procs[i].pid;
+  return 1;
+}
+
+/* in der Hauptschleife: neue Prozesse zuordnen, faellige Beendigungen ausfuehren */
+static void procs_tick(void) {
+  long long t = now_ms();
+  if (!g_ncapt && !g_ntrack) return;
+  int n = proc_list(g_procs, MAX_PROC);
+  if (g_ncapt) {
+    /* neue Prozesse nach PID aufsteigend: Kind eines erfassten Prozesses -> zu dessen Start;
+       sonst bekommt der aelteste passende Start ohne Prozess genau diesen einen */
+    int cand[64], nc = 0;
+    for (int i = 0; i < n && nc < 64; i++) {
+      if (g_procs[i].zombie || g_procs[i].pid == getpid()) continue;
+      int tracked = 0;
+      for (int k = 0; k < g_ntrack && !tracked; k++) tracked = g_track[k].pid == g_procs[i].pid;
+      if (tracked) continue;
+      for (int c = 0; c < g_ncapt; c++) {
+        int known = 0;
+        for (int b = 0; b < g_capt[c].nbefore && !known; b++) known = g_capt[c].before[b] == g_procs[i].pid;
+        if (!known && name_matches(g_procs[i].name, g_capt[c].base)) { cand[nc++] = i; break; }
+      }
+    }
+    for (int a = 0; a < nc; a++)                   /* nach PID sortieren */
+      for (int b = a + 1; b < nc; b++)
+        if (g_procs[cand[b]].pid < g_procs[cand[a]].pid) { int x = cand[a]; cand[a] = cand[b]; cand[b] = x; }
+    for (int a = 0; a < nc; a++) {
+      proc_t *pr = &g_procs[cand[a]];
+      int parent = -1;
+      for (int k = 0; k < g_ntrack && parent < 0; k++) if (g_track[k].pid == pr->ppid) parent = k;
+      if (parent >= 0) {                           /* Kindprozess: Einstellungen des Elternteils */
+        static capt_t tmp;                         /* gross (before[]), daher nicht auf dem Stack */
+        snprintf(tmp.title, sizeof tmp.title, "%s", g_track[parent].title);
+        snprintf(tmp.label, sizeof tmp.label, "%s", g_track[parent].label);
+        tmp.stop = g_track[parent].stop;
+        track_add(pr->pid, pr->start, pr->name, &tmp);
+        continue;
+      }
+      for (int c = 0; c < g_ncapt; c++) {
+        capt_t *cp = &g_capt[c];
+        int known = 0;
+        for (int b = 0; b < cp->nbefore && !known; b++) known = cp->before[b] == pr->pid;
+        if (cp->got || known || !name_matches(pr->name, cp->base)) continue;
+        track_add(pr->pid, pr->start, pr->name, cp);
+        cp->got = 1;
+        break;
+      }
+    }
+    for (int c = 0; c < g_ncapt; ) {
+      if (g_capt[c].until <= t) { memmove(&g_capt[c], &g_capt[c + 1], sizeof(capt_t) * (size_t)(g_ncapt - c - 1)); g_ncapt--; }
+      else c++;
+    }
+  }
+  for (int i = 0; i < g_ntrack; ) {
+    track_t *k = &g_track[i];
+    if (!alive_in(n, k->pid, k->start)) {
+      if (k->termed) ev("%s beendet (PID %d)", k->label, k->pid);
+      memmove(&g_track[i], &g_track[i + 1], sizeof(track_t) * (size_t)(g_ntrack - i - 1));
+      g_ntrack--;
+      continue;
+    }
+    if (k->termed && t >= k->kill_at) {
+      kill(k->pid, SIGKILL);
+      ev("%s reagiert nicht, hart beendet (PID %d)", k->label, k->pid);
+      k->kill_at = t + 60000;
+    }
+    i++;
+  }
+}
+
+/* Spiel beendet: dessen Payloads stoppen */
+static int stop_for_title(const char *title) {
+  int n = 0, np = g_ntrack ? proc_list(g_procs, MAX_PROC) : 0;
+  for (int i = 0; i < g_ntrack; i++) {
+    track_t *k = &g_track[i];
+    if (strcmp(k->title, title) || !k->stop || k->termed) continue;
+    if (!alive_in(np, k->pid, k->start)) continue;
+    kill(k->pid, SIGTERM);
+    k->termed = 1;
+    k->kill_at = now_ms() + 5000;
+    ev("%s wird beendet (PID %d)", k->label, k->pid);
+    n++;
+  }
+  /* noch laufende Zuordnungen fuer dieses Spiel verwerfen */
+  for (int c = 0; c < g_ncapt; ) {
+    if (!strcmp(g_capt[c].title, title)) { memmove(&g_capt[c], &g_capt[c + 1], sizeof(capt_t) * (size_t)(g_ncapt - c - 1)); g_ncapt--; }
+    else c++;
+  }
+  return n;
+}
+
 /* Regel ausfuehren (g_lock gehalten). manual = ueber "Jetzt starten" */
 static void run_rule(int i, int manual) {
   if (i < 0 || i >= g_nrules) return;
@@ -324,7 +577,9 @@ static void run_rule(int i, int manual) {
   if (resolve_elf(r->path, elf, sizeof elf)) { notify("Keine ELF gefunden: %s", r->path); return; }
   const char *base = strrchr(elf, '/');
   base = base ? base + 1 : elf;
-  if (send_elf(elf, err, sizeof err)) { notify("%s: %s", base, err); return; }
+  int capt = capture_begin(base, r), named = 0;
+  if (send_elf(elf, err, sizeof err, &named)) { if (capt) g_ncapt--; notify("%s: %s", base, err); return; }
+  if (capt && !named) snprintf(g_capt[g_ncapt - 1].base, sizeof g_capt[0].base, "payload.elf");   /* alter Loader */
   notify("%s gestartet (%s)", base, r->title);
 }
 
@@ -389,7 +644,8 @@ static void poll_games(void) {
   }
   for (int i = 0; i < g_nrunning; i++) {
     if (in_list(now, n, g_running[i])) continue;
-    ev("Spiel beendet: %s", g_running[i]);
+    int ks = stop_for_title(g_running[i]);
+    ev("Spiel beendet: %s%s", g_running[i], ks ? " - Payloads werden beendet" : "");
     for (int p = 0; p < g_npend; ) {          /* noch nicht faellige Starts verwerfen */
       if (!strcmp(g_pend[p].title, g_running[i])) pend_remove(p); else p++;
     }
@@ -832,7 +1088,7 @@ static int apply_browser(const char *mode) {
     ev("Browser-Ansicht: web-browser-%s.elf nicht gefunden", full ? "fullscreen" : "restore");
     return -1;
   }
-  if (send_elf(elf, err, sizeof err)) {
+  if (send_elf(elf, err, sizeof err, NULL)) {
     snprintf(g_browser_last, sizeof g_browser_last, "fehler:%.120s", err);
     notify("Browser-Ansicht: %s", err);
     return -1;
@@ -859,8 +1115,16 @@ static void api_state(sb_t *b) {
     sb_addf(b, "%s{\"on\":%d,\"title\":", i ? "," : "", r->on);
     sb_str(b, r->title); sb_add(b, ",\"name\":", 8); sb_str(b, r->name);
     sb_add(b, ",\"path\":", 8); sb_str(b, r->path);
-    sb_addf(b, ",\"delay\":%d,\"port\":%d,\"elf\":", r->delay, r->port);
+    sb_addf(b, ",\"delay\":%d,\"port\":%d,\"stop\":%d,\"elf\":", r->delay, r->port, r->stop);
     sb_str(b, ok ? elf : "");
+    sb_add(b, "}", 1);
+  }
+  sb_add(b, "],\"procs\":[", 11);
+  for (int i = 0; i < g_ntrack; i++) {
+    sb_addf(b, "%s{\"pid\":%d,\"stop\":%d,\"ending\":%d,\"title\":", i ? "," : "", g_track[i].pid, g_track[i].stop, g_track[i].termed);
+    sb_str(b, g_track[i].title);
+    sb_add(b, ",\"label\":", 9);
+    sb_str(b, g_track[i].label);
     sb_add(b, "}", 1);
   }
   sb_add(b, "],\"running\":[", 13);
@@ -1125,6 +1389,7 @@ int main(void) {
     }
     pthread_mutex_lock(&g_lock);
     poll_games();
+    procs_tick();
     if (g_browser_due >= 0 && now_ms() >= g_browser_due) { g_browser_due = -1; apply_browser(g_browser); }
     pthread_mutex_unlock(&g_lock);
     if (getenv("GAMEAUTOLOAD_ONCE")) break;

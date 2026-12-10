@@ -8,6 +8,8 @@ In C-Kommentaren und Benachrichtigungen ohne Umlaute schreiben (ae/oe/ue), in HT
 - ELF-Loader: `127.0.0.1:9021`. Payload-Ordner: `/data/pldmgr/payloads/<Name>/` mit `<Name>_vX.Y.Z.elf` + `.elf.json`.
 - Eigene Daten einer Payload liegen in `/data/<Name>/` (nie direkt in `/data/` streuen).
 - Spielerkennung: `/mnt/sandbox/<TITLEID>_000` existiert, solange das Spiel läuft. `NPXS*` = System.
+- Payloads an elfldr als `file:/pfad/x.elf?pipe=0\n` schicken (Prozess heißt dann wie die Datei); rohe Bytes nur als Rückfall
+  (dann heißt jeder Prozess `payload.elf`). Prozesse über `sysctl(KERN_PROC)`; Identität = PID + Startzeit, Zombies = beendet.
 
 ## Aufbau einer Payload (immer gleich)
 - Eine Datei `main.c` (C, ps5-payload-sdk), Build mit `-DPS5_BUILD -DVERSION=\"…\"`.

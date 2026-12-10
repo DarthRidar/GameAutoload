@@ -38,7 +38,7 @@ input[type=text]{font:inherit;color:var(--txt);background:#081229;border:1px sol
 .prow{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px 10px;align-items:center;padding:10px 0;border-top:1px solid #1f3a6e66}
 .prow .num{grid-row:1/3}.prow .pmain{grid-column:2;grid-row:1}.prow>.row{grid-column:3;grid-row:1}
 .popts{grid-column:2/4;grid-row:2;display:flex;gap:16px;flex-wrap:wrap}
-.popts label.sm{flex-direction:row;align-items:center;gap:8px}.popts label.sm input{width:110px;padding:7px 10px}
+.popts{align-items:center}.popts label.sm{flex-direction:row;align-items:center;gap:8px}.popts label.sm input{width:80px;padding:7px 10px}
 .prow.off{opacity:.55}.num{color:var(--ice);font-weight:700;text-align:center}
 .pmain{display:flex;flex-direction:column;gap:6px;min-width:0}
 .pmain .dim{overflow-wrap:anywhere}
@@ -46,6 +46,8 @@ label.sm{display:flex;flex-direction:column;gap:4px;color:var(--dim);font-size:1
 label.sm input{width:100%}
 select{font:inherit;color:var(--txt);background:#081229;border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
 select:focus{outline:3px solid var(--ice);outline-offset:2px}
+button.small{padding:7px 12px;font-size:14px}
+.proc{font-size:14px;margin:4px 0 0 6px}.rgame{margin-bottom:10px}
 button:disabled{opacity:.35;cursor:default}
 @media(max-width:700px){.prow>.row{grid-column:2/4;grid-row:3}}
 .grid{display:grid;grid-template-columns:150px 1fr;gap:8px 12px;align-items:center;margin-top:10px}
@@ -143,7 +145,8 @@ function draw(){
      ${custom?`<input type="text" value="${esc(r.path)}" placeholder="/data/… (.elf oder Ordner)" oninput="set(${i},'path',this.value)">`:''}
      <div class="dim">${elfInfo(r)}</div></div>
     <div class="popts"><label class="sm">Verzögerung (ms)<input type="text" value="${r.delay||0}" oninput="set(${i},'delay',parseInt(this.value)||0)"></label>
-     <label class="sm">Port-Sperre<input type="text" value="${r.port||''}" placeholder="–" oninput="set(${i},'port',parseInt(this.value)||0)"></label></div>
+     <label class="sm">Port-Sperre<input type="text" value="${r.port||''}" placeholder="–" oninput="set(${i},'port',parseInt(this.value)||0)"></label>
+     <button class="small${r.stop!==0?' on':''}" onclick="togStop(${i})" title="Beim Schließen des Spiels diese Payload beenden">${r.stop!==0?'■ Endet mit Spiel':'▶ Läuft weiter'}</button></div>
     <span class="row"><button class="${r.on?'on':''}" onclick="tog(${i})">${r.on?'Aktiv':'Aus'}</button>
      <button onclick="mv(${i},-1)"${n?'':' disabled'} title="nach oben">▲</button><button onclick="mv(${i},1)"${n<g.rows.length-1?'':' disabled'} title="nach unten">▼</button>
      <button class="del" onclick="delr(${i})" title="Payload entfernen">✕</button></span></div>`}).join('')}
@@ -153,13 +156,14 @@ function draw(){
 function set(i,k,v){R[i][k]=v;dirty=true;$('msg').textContent='Ungespeicherte Änderungen';}
 function selPl(i,v){if(v==='custom'){R[i].custom=1;R[i].path=R[i].path||'';}else if(v===''){R[i].path='';R[i].custom=0}else{const p=S.payloads[+v];R[i].path=p.path;R[i].elf=p.elf;R[i].custom=0}
   R[i].saved=0;dirty=true;$('msg').textContent='Ungespeicherte Änderungen';draw();}
+function togStop(i){R[i].stop=R[i].stop===0?1:0;dirty=true;draw();save();}
 function tog(i){R[i].on=R[i].on?0:1;dirty=true;draw();save();}
 async function delr(i){if(!await ask('Diese Payload aus dem Spiel entfernen?',{ok:'Entfernen'}))return;R.splice(i,1);dirty=true;draw();save();}
 async function delG(t){if(!await ask('Spiel mit allen Payloads entfernen?',{ok:'Entfernen'}))return;R=R.filter(r=>r.title!==t);dirty=true;draw();save();}
 function mv(i,d){const t=R[i].title;let j=i+d;while(j>=0&&j<R.length&&R[j].title!==t)j+=d;if(j<0||j>=R.length)return;[R[i],R[j]]=[R[j],R[i]];dirty=true;draw();save();}
-function addPl(t){const g=R.find(r=>r.title===t);const n={on:1,title:t,name:g?g.name:t,path:'',delay:0,port:0,elf:''};
+function addPl(t){const g=R.find(r=>r.title===t);const n={on:1,title:t,name:g?g.name:t,path:'',delay:0,port:0,stop:1,elf:''};
   let last=-1;R.forEach((r,k)=>{if(r.title===t)last=k});R.splice(last+1,0,n);dirty=true;draw();$('msg').textContent='Payload auswählen und speichern';}
-function add(title,name){if(R.some(r=>r.title===title)){addPl(title);return}R.push({on:1,title:title||'',name:name||'',path:'',delay:0,port:0,elf:''});dirty=true;draw();}
+function add(title,name){if(R.some(r=>r.title===title)){addPl(title);return}R.push({on:1,title:title||'',name:name||'',path:'',delay:0,port:0,stop:1,elf:''});dirty=true;draw();}
 /* Spielauswahl: installierte Spiele mit Symbol, Suche, manuelle Eingabe als Rückfall */
 let G=null,pickFor=-1;
 async function loadGames(force){$('pgames').innerHTML='<span class="dim">Lese installierte Spiele …</span>';
@@ -181,7 +185,7 @@ async function manual(){const t=((await ask('Title-ID (z. B. PPSA04930)',{input:
 async function save(){
   const bad=R.find(r=>!/^[A-Z]{4}\d{5}$/.test(r.title)||!r.path.startsWith('/'));
   if(bad){$('msg').innerHTML='<span class="bad">Bei „'+esc(bad.name||bad.title)+'“ fehlt noch eine Payload (oder der Pfad beginnt nicht mit /).</span>';return}
-  const txt=R.map(r=>[r.on?1:0,r.title,r.name,r.path,r.delay|0,r.port|0].map(x=>String(x).replace(/[|\n\r]/g,' ')).join('|')).join('\n')+'\n';
+  const txt=R.map(r=>[r.on?1:0,r.title,r.name,r.path,r.delay|0,r.port|0,r.stop===0?0:1].map(x=>String(x).replace(/[|\n\r]/g,' ')).join('|')).join('\n')+'\n';
   const j=await(await fetch('/api/rules',{method:'POST',body:txt})).json();
   $('msg').innerHTML=j.ok?'<span class="ok">Gespeichert.</span>':'<span class="bad">'+esc(j.msg)+'</span>';
   if(j.ok){dirty=false;load(true);}
@@ -206,11 +210,14 @@ async function setBrowser(m){S.browser=m;drawBrowser();try{await fetch('/api/bro
 function render(force){
   drawBrowser();
   $('ver').textContent='v'+S.version;$('lp').textContent=S.loader_port;
-  $('running').innerHTML=S.running.length?S.running.map(g=>`<span class="chip">${esc(g.name||g.title)} <span class="dim">${esc(g.title)}</span></span>`+
-    (R.some(r=>r.title===g.title)?'':`<button onclick="add('${esc(g.title)}','${esc(g.name)}')">+ Spiel hinzufügen</button>`)).join(' '):'<span class="dim">Kein Spiel geöffnet</span>';
-  $('log').textContent=S.log.trim().split('\n').slice(-40).reverse().join('\n');
   const js=JSON.stringify(S.rules)+JSON.stringify(S.payloads);
   if(force||(!dirty&&js!==lastRules)){lastRules=js;R=S.rules.map(r=>({...r,saved:1}));draw();}   /* nur neu zeichnen, wenn sich etwas geändert hat (Fokus bleibt) */
+  const P=S.procs||[],pl=t=>P.filter(p=>p.title===t).map(p=>`<div class="proc">${p.ending?'⏹':'●'} ${esc(p.label)} <span class="dim">PID ${p.pid}${p.ending?' · wird beendet':p.stop?'':' · läuft weiter'}</span></div>`).join('');
+  const other=P.filter(p=>!S.running.some(g=>g.title===p.title));
+  $('running').innerHTML=(S.running.length?S.running.map(g=>`<div class="rgame"><span class="chip">${esc(g.name||g.title)} <span class="dim">${esc(g.title)}</span></span>`+
+    (R.some(r=>r.title===g.title)?'':`<button onclick="add('${esc(g.title)}','${esc(g.name)}')">+ Spiel hinzufügen</button>`)+pl(g.title)+'</div>').join(''):'<span class="dim">Kein Spiel geöffnet</span>')+
+    (other.length?'<div class="dim" style="margin-top:10px">Weitere von GameAutoload gestartete Payloads:</div>'+other.map(p=>`<div class="proc">● ${esc(p.label)} <span class="dim">PID ${p.pid} · ${esc(p.title)}</span></div>`).join(''):'');
+  $('log').textContent=S.log.trim().split('\n').slice(-40).reverse().join('\n');
 }
 async function load(force){try{S=await(await fetch('/api/state')).json();render(force);checkUpdate();}catch(e){$('msg').textContent='Keine Verbindung';}}
 function vcmp(a,b){const x=a.split('.').map(Number),y=b.split('.').map(Number);for(let i=0;i<3;i++){const d=(x[i]||0)-(y[i]||0);if(d)return d}return 0}
