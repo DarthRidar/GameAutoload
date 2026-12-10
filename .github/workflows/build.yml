@@ -1,11 +1,12 @@
 name: Build
 
-# Nach jedem Push liegt die gebaute .elf im Actions-Tab unter dem letzten Lauf -> Artifacts.
-# Ein Tag v* (z. B. "git tag v0.1.0 && git push --tags") erstellt zusaetzlich ein Release.
+# Jeder Push auf main baut die .elf. Gibt es zur Version in der Datei VERSION noch kein
+# Release, wird automatisch Tag + Release vX.Y.Z erstellt und als "Latest" markiert –
+# so findet Payload Manager NG das Update (es liest nur das neueste Release, keine Pre-Releases).
+# Neue Version veroeffentlichen = VERSION erhoehen und pushen.
 on:
   push:
     branches: [main, master]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -44,13 +45,32 @@ jobs:
           name: elf
           path: GameAutoload_v*.elf*
 
+      - name: Pruefen, ob es das Release schon gibt
+        id: rel
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=v$(cat VERSION)
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG existiert bereits - nichts zu tun"; echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Release erstellen
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: steps.rel.outputs.new == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          name: ${{ github.ref_name }} (Beta)
-          prerelease: true
-          files: GameAutoload_v*.elf
+          tag_name: ${{ steps.rel.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ steps.rel.outputs.tag }} (Beta)
+          prerelease: false        # Pre-Releases sieht Payload Manager NG nicht
+          make_latest: true
+          files: |
+            GameAutoload_v*.elf
+            GameAutoload_v*.elf.json
           generate_release_notes: true
           body: |
             **Beta-Version.** GameAutoload befindet sich in der Entwicklung und kann Fehler enthalten.

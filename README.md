@@ -6,6 +6,11 @@ Startet Payloads auf einer gejailbreakten **PS5** automatisch, sobald ein bestim
 Ein Hintergrunddienst (Payload für das [ps5-payload-sdk](https://github.com/ps5-payload-dev/sdk))
 mit eingebauter Weboberfläche auf Port **9479**.
 
+- **Port:** 9479 (Weboberfläche)
+- **Firmware:** getestet auf 13.60
+- **Updates:** in Payload Manager NG `https://github.com/DarthRidar/GameAutoload` als Quelle hinzufügen –
+  jede neue Version erscheint als Release und wird dort als Update angeboten.
+
 Beispiel: SnowRunner (`PPSA04930`) wird gestartet → GameAutoload schickt
 `SchneekettenMOD_vX.X.X.elf` an den ELF-Loader.
 
@@ -56,7 +61,9 @@ make host            # Linux-Testversion
 GAMEAUTOLOAD_BASE=/tmp/ga GAMEAUTOLOAD_SANDBOX=/tmp/sb ./GameAutoload.host
 ```
 
-GitHub Actions baut bei jedem Push; ein Tag `v*` erstellt ein Release (als Beta markiert).
+GitHub Actions baut bei jedem Push. Gibt es zur Version in `VERSION` noch kein Release, wird automatisch
+ein Release `vX.Y.Z (Beta)` mit `.elf` und `.elf.json` erstellt und als *Latest* markiert
+(kein Pre-Release, sonst sieht Payload Manager NG es nicht). Neue Version = `VERSION` erhöhen und pushen.
 
 ## Hinweise
 

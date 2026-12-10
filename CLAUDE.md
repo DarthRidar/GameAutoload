@@ -32,6 +32,9 @@ In C-Kommentaren und Benachrichtigungen ohne Umlaute schreiben (ae/oe/ue), in HT
 - `VERSION`-Datei (z. B. `0.1.0`) ist die einzige Versionsquelle. Payload-Datei heißt immer `<Name>_vX.Y.Z.elf`.
 - Makefile-Ziele: `all`, `deploy` (FTP Port 2121 in den pldmgr-Ordner, alte Versionen löschen, `.elf.json` per `mkjson.py`),
   `test` (socat → 9021), `host`, `clean`.
-- GitHub Actions: SDK von `ps5-payload-dev/sdk` (latest) laden, bauen, Artefakt hochladen;
-  Tag `v*` → Release „vX.Y.Z (Beta)“, `prerelease: true`.
+- GitHub Actions: SDK von `ps5-payload-dev/sdk` (latest) laden, bauen, Artefakt hochladen.
+  Jeder Push auf main mit neuer `VERSION` erzeugt automatisch Tag + Release „vX.Y.Z (Beta)“ mit `.elf` + `.elf.json`,
+  **`prerelease: false`, `make_latest: true`** – Payload Manager NG liest nur das neueste (Latest-)Release für Auto-Updates.
+- Jede veröffentlichte Änderung bekommt eine neue Version (VERSION erhöhen), damit sie als Release erscheint.
+- README nennt Port und getestete Firmware (Payload Manager NG schlägt daraus Port/Kategorie vor).
 - Vor dem Commit: `make host` ohne Warnungen und ein kurzer Host-Test mit simuliertem `/mnt/sandbox` und Loader-Port.
