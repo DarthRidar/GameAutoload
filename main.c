@@ -618,6 +618,130 @@ static void api_games(sb_t *b) {
   sb_add(b, "]", 1);
 }
 
+/* ------------------------------------------------------------ Payloads des Payload Managers
+ * Payload Manager NG legt Payloads ab in
+ *   /data/pldmgr/payloads/repo/<id>/    aus Quellen/Repos installiert (meta.json mit "name")
+ *   /data/pldmgr/payloads/local/<key>/  hochgeladen bzw. vom USB uebernommen
+ *   /data/pldmgr/payloads/<Name>/       altes Schema
+ *   /mnt/usbN/pldmgr/ (+ 1 Ebene)       direkt vom USB-Stick; ausserdem *.elf im USB-Hauptordner
+ * In der Regel wird der Ordner gespeichert: nach einem Update (neuer Dateiname) passt sie weiter. */
+#define MAX_PL 200
+typedef struct { char name[128]; char path[400]; char where[16]; } pl_t;
+static pl_t g_pl[MAX_PL];
+static int g_npl;
+static long long g_pl_at = -1000000;
+
+static int is_elf_name(const char *n) {
+  size_t l = strlen(n);
+  return l > 4 && !strcasecmp(n + l - 4, ".elf") && n[0] != '.';
+}
+static int is_self_or_mgr(const char *n) {   /* Payload Manager selbst und GameAutoload nicht anbieten */
+  return !strncasecmp(n, "pldmgr", 6) || !strncasecmp(n, "GameAutoload", 12);
+}
+
+/* Ordner mit mindestens einer .elf? Liefert den Namen der neuesten .elf */
+static int dir_has_elf(const char *dir, char *elf, size_t n) {
+  char out[600];
+  if (resolve_elf(dir, out, sizeof out)) return 0;
+  const char *b = strrchr(out, '/');
+  b = b ? b + 1 : out;
+  size_t l = strlen(b);
+  if (l >= n) l = n - 1;
+  memcpy(elf, b, l);
+  elf[l] = 0;
+  return 1;
+}
+
+/* Anzeigename aus Dateiname: "SchneekettenMOD_v0.9.2.elf" -> "SchneekettenMOD" */
+static void name_from_file(const char *f, char *out, size_t n) {
+  snprintf(out, n, "%s", f);
+  char *x = strrchr(out, '.');
+  if (x) *x = 0;
+  for (char *v = out; *v; v++)
+    if ((*v == '_' || *v == '-') && (v[1] == 'v' || v[1] == 'V') && isdigit((unsigned char)v[2])) { *v = 0; break; }
+}
+
+static void pl_add(const char *name, const char *path, const char *where) {
+  if (g_npl >= MAX_PL) return;
+  for (int i = 0; i < g_npl; i++) if (!strcmp(g_pl[i].path, path)) return;
+  snprintf(g_pl[g_npl].name, sizeof g_pl[0].name, "%s", name);
+  snprintf(g_pl[g_npl].path, sizeof g_pl[0].path, "%s", path);
+  snprintf(g_pl[g_npl].where, sizeof g_pl[0].where, "%s", where);
+  g_npl++;
+}
+
+/* Alle Unterordner von base mit .elf aufnehmen; meta = meta.json fuer den Namen lesen */
+static void pl_scan_slots(const char *base, const char *where, int meta) {
+  char d0[500];
+  snprintf(d0, sizeof d0, "%s%s", g_root, base);
+  DIR *d = opendir(d0);
+  if (!d) return;
+  struct dirent *e;
+  while ((e = readdir(d))) {
+    if (e->d_name[0] == '.' || (!meta && (!strcmp(e->d_name, "repo") || !strcmp(e->d_name, "local")))) continue;
+    char dir[600], elf[300], name[128] = "";   /* dir: 400 + 150 + 2 */
+    snprintf(dir, sizeof dir, "%.400s/%.150s/", d0, e->d_name);
+    if (!is_dir(dir) || !dir_has_elf(dir, elf, sizeof elf) || is_self_or_mgr(elf) || is_self_or_mgr(e->d_name)) continue;
+    if (meta) {
+      static char buf[32768];
+      char mp[700];
+      snprintf(mp, sizeof mp, "%smeta.json", dir);
+      FILE *f = fopen(mp, "r");
+      if (f) {
+        size_t l = fread(buf, 1, sizeof buf - 1, f);
+        fclose(f);
+        buf[l] = 0;
+        if (json_key(buf, "name", name, sizeof name)) name[0] = 0;
+      }
+    }
+    if (!name[0]) name_from_file(elf, name, sizeof name);
+    pl_add(name, dir, where);
+  }
+  closedir(d);
+}
+
+/* USB: *.elf direkt im Ordner (eigene Datei) und Unterordner mit .elf */
+static void pl_scan_usb(const char *dirpath, const char *where, int subdirs) {
+  DIR *d = opendir(dirpath);
+  if (!d) return;
+  struct dirent *e;
+  while ((e = readdir(d))) {
+    if (e->d_name[0] == '.' || is_self_or_mgr(e->d_name)) continue;
+    char p[1000], elf[300], name[128];
+    snprintf(p, sizeof p, "%s/%s", dirpath, e->d_name);
+    if (is_elf_name(e->d_name) && fsize(p) > 0) {
+      name_from_file(e->d_name, name, sizeof name);
+      pl_add(name, p, where);
+    } else if (subdirs && is_dir(p)) {
+      strcat(p, "/");
+      if (dir_has_elf(p, elf, sizeof elf) && !is_self_or_mgr(elf)) { name_from_file(elf, name, sizeof name); pl_add(name, p, where); }
+    }
+  }
+  closedir(d);
+}
+
+static int pl_cmp(const void *a, const void *b) {
+  return strcasecmp(((const pl_t *)a)->name, ((const pl_t *)b)->name);
+}
+
+static void scan_payloads(int force) {
+  if (!force && now_ms() - g_pl_at < 15000) return;
+  g_npl = 0;
+  pl_scan_slots("/data/pldmgr/payloads/repo", "Repo", 1);
+  pl_scan_slots("/data/pldmgr/payloads/local", "Lokal", 1);
+  pl_scan_slots("/data/pldmgr/payloads", "Ordner", 0);
+  for (int u = 0; u < 8; u++) {
+    char p[300], w[16];
+    snprintf(w, sizeof w, "USB %d", u);
+    snprintf(p, sizeof p, "%s/mnt/usb%d/pldmgr", g_root, u);
+    pl_scan_usb(p, w, 1);
+    snprintf(p, sizeof p, "%s/mnt/usb%d", g_root, u);
+    pl_scan_usb(p, w, 0);
+  }
+  qsort(g_pl, (size_t)g_npl, sizeof g_pl[0], pl_cmp);
+  g_pl_at = now_ms();
+}
+
 static void api_state(sb_t *b) {
   sb_addf(b, "{\"version\":\"" VERSION "\",\"loader_port\":%d,\"rules\":[", g_loader_port);
   for (int i = 0; i < g_nrules; i++) {
@@ -638,21 +762,17 @@ static void api_state(sb_t *b) {
     sb_addf(b, "%s{\"title\":", i ? "," : ""); sb_str(b, g_running[i]);
     sb_add(b, ",\"name\":", 8); sb_str(b, nm); sb_add(b, "}", 1);
   }
-  /* Payload-Ordner des Payload Managers zur Auswahl */
+  /* Payloads aus allen Ablagen des Payload Managers zur Auswahl */
+  scan_payloads(0);
   sb_add(b, "],\"payloads\":[", 14);
-  DIR *d = opendir("/data/pldmgr/payloads");
-  int first = 1;
-  if (d) {
-    struct dirent *e;
-    while ((e = readdir(d))) {
-      if (e->d_name[0] == '.') continue;
-      char p[400];
-      snprintf(p, sizeof p, "/data/pldmgr/payloads/%s/", e->d_name);
-      if (!is_dir(p)) continue;
-      sb_add(b, first ? "" : ",", first ? 0 : 1); first = 0;
-      sb_str(b, p);
-    }
-    closedir(d);
+  for (int i = 0; i < g_npl; i++) {
+    sb_add(b, i ? ",{\"name\":" : "{\"name\":", i ? 9 : 8);
+    sb_str(b, g_pl[i].name);
+    sb_add(b, ",\"path\":", 8);
+    sb_str(b, g_pl[i].path);
+    sb_add(b, ",\"where\":", 9);
+    sb_str(b, g_pl[i].where);
+    sb_add(b, "}", 1);
   }
   sb_add(b, "],\"log\":", 8);
   /* letzte Zeilen aus events.log */

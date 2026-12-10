@@ -25,7 +25,8 @@ Beispiel: SnowRunner (`PPSA04930`) wird gestartet → GameAutoload schickt
 - Optionale Verzögerung pro Regel (ms); wird das Spiel vorher beendet, entfällt der Start
 - Optionale Port-Sperre: ist der Port schon belegt (Dienst läuft bereits), wird nicht erneut gestartet
 - Weboberfläche: laufende Spiele (mit „+ Regel“), Regeln bearbeiten, „Jetzt starten“ zum Testen, Protokoll
-- Auswahl der Payload-Ordner aus `/data/pldmgr/payloads/`
+- Auswahl aller Payloads aus Payload Manager NG – aus Repos (`payloads/repo/`), hochgeladene (`payloads/local/`),
+  alte Ordner (`payloads/<Name>/`) und vom USB-Stick (`/mnt/usbN/pldmgr/`), mit Namen aus `meta.json`
 - Update-Hinweis in der Oberfläche (vergleicht mit der Datei `VERSION` in diesem Repository)
 - Läuft dauerhaft, bis in der Oberfläche **Beenden** gedrückt wird
 

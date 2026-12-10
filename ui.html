@@ -82,12 +82,13 @@ function draw(){
    <div class="grid">
     <label>Spiel</label><div><button onclick="openPick(${i})">${r.title?'Spiel ändern':'Spiel auswählen'}</button></div>
     <label>Payload (.elf / Ordner)</label><input type="text" value="${esc(r.path)}" placeholder="/data/pldmgr/payloads/SchneekettenMOD/" oninput="set(${i},'path',this.value)">
-    <label></label><div>${(S.payloads||[]).map(p=>`<button class="chip" onclick="set(${i},'path','${esc(p)}');draw()">${esc(p.split('/').slice(-2)[0])}</button>`).join('')}
+    <label></label><div>${(S.payloads||[]).length?'':'<span class="dim">Keine Payloads im Payload Manager gefunden – Pfad oben von Hand eintragen.</span>'}${(S.payloads||[]).map((p,k)=>`<button class="chip${r.path===p.path?' on':''}" title="${esc(p.path)}" onclick="setPl(${i},${k})">${esc(p.name)} <span class="dim">${esc(p.where)}</span></button>`).join('')}
       <div class="dim">${r.elf?'<span class="ok">✓ '+esc(r.elf)+'</span>':(r.path?'<span class="bad">✗ keine .elf gefunden (nach dem Speichern geprüft)</span>':'')}</div></div>
     <label>Verzögerung (ms)</label><input type="text" value="${r.delay}" oninput="set(${i},'delay',parseInt(this.value)||0)">
     <label>Nicht starten, wenn Port belegt</label><input type="text" value="${r.port||''}" placeholder="z. B. 9478 (leer = keine Prüfung)" oninput="set(${i},'port',parseInt(this.value)||0)">
    </div></div>`).join(''):'<div class="dim">Noch keine Regeln.</div>';
 }
+function setPl(i,k){set(i,'path',S.payloads[k].path);draw();}
 function set(i,k,v){R[i][k]=v;dirty=true;$('msg').textContent='Ungespeicherte Änderungen';}
 function tog(i){R[i].on=R[i].on?0:1;dirty=true;draw();save();}
 function delr(i){if(!confirm('Regel löschen?'))return;R.splice(i,1);dirty=true;draw();save();}
