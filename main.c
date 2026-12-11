@@ -89,7 +89,9 @@ static int g_loader_port = LOADER_PORT;
 static rule_t g_rules[MAX_RULES];
 static int g_nrules;
 static char g_running[MAX_RUN][16];    /* aktuell laufende Title-IDs */
+static long long g_seen[MAX_RUN];       /* zuletzt in /mnt/sandbox gesehen (ms) */
 static int g_nrunning;
+#define END_GRACE_MS 4000               /* so lange darf das Spiel "fehlen", bevor es als beendet gilt */
 static pend_t g_pend[MAX_PEND];
 static int g_npend;
 
@@ -649,6 +651,24 @@ static int unload_for_title(const char *title) {
   return n;
 }
 
+/* Gerade gesendete Payloads: ein paar Sekunden lang als "startet" werten, auch wenn Prozess/Port
+   noch nicht sichtbar sind (z. B. Overlay schleust sich noch ein) - verhindert Doppelstarts. */
+#define START_GRACE_MS 15000
+typedef struct { char stem[64]; long long at; } recent_t;
+static recent_t g_recent[16];
+static int g_nrecent;
+static void recent_add(const char *stem) {
+  int slot = g_nrecent < 16 ? g_nrecent++ : 0;
+  for (int i = 0; i < g_nrecent; i++) if (!strcasecmp(g_recent[i].stem, stem)) slot = i;
+  snprintf(g_recent[slot].stem, sizeof g_recent[0].stem, "%.63s", stem);
+  g_recent[slot].at = now_ms();
+}
+static int recent_started(const char *stem) {
+  for (int i = 0; i < g_nrecent; i++)
+    if (!strcasecmp(g_recent[i].stem, stem) && now_ms() - g_recent[i].at < START_GRACE_MS) return 1;
+  return 0;
+}
+
 typedef struct { int run; const char *how; int pid; int port; } pstat_t;
 
 /* Stamm einer Payload aus dem Regelpfad: ".../SchneekettenMOD_v0.9.2.elf" -> "SchneekettenMOD" */
@@ -696,7 +716,8 @@ static void payload_status(const rule_t *r, int np, pstat_t *st) {
     if (sp) st->port = sp;
     if (sp && port_in_use(sp)) { st->run = 1; st->how = "eingeschleust"; return; }
   }
-  if (st->port && port_in_use(st->port)) { st->run = 1; st->how = "port"; }
+  if (st->port && port_in_use(st->port)) { st->run = 1; st->how = "port"; return; }
+  if (stem[0] && recent_started(stem)) { st->run = 1; st->how = "startet"; }
 }
 
 /* Regel ausfuehren (g_lock gehalten). manual = ueber "Jetzt starten" */
@@ -710,7 +731,8 @@ static void run_rule(int i, int manual) {
     char stem[128];
     rule_stem(r, stem, sizeof stem);
     if (!strcmp(st.how, "port")) ev("%s laeuft bereits (Port %d belegt) - nicht erneut gestartet", stem[0] ? stem : label, st.port);
-    else ev("%s laeuft bereits (PID %d, %s) - nicht erneut gestartet", stem[0] ? stem : label, st.pid, st.how);
+    else if (st.pid) ev("%s laeuft bereits (PID %d, %s) - nicht erneut gestartet", stem[0] ? stem : label, st.pid, st.how);
+    else ev("%s laeuft bereits (%s) - nicht erneut gestartet", stem[0] ? stem : label, st.how);
     if (manual) notify("%s laeuft bereits", stem[0] ? stem : label);
     return;
   }
@@ -722,6 +744,7 @@ static void run_rule(int i, int manual) {
   if (send_elf(elf, err, sizeof err, &named)) { if (capt) g_ncapt--; notify("%s: %s", base, err); return; }
   if (capt && !named) snprintf(g_capt[g_ncapt - 1].base, sizeof g_capt[0].base, "payload.elf");   /* alter Loader */
   notify("%s gestartet (%s)", base, r->title);
+  { char stem[128]; name_from_file(base, stem, sizeof stem); recent_add(stem); }
   if (r->stop) {                                   /* eingeschleuste Payload: beim Spielende entladen */
     char stem[128];
     name_from_file(base, stem, sizeof stem);
@@ -780,25 +803,33 @@ static int schedule_title(const char *title) {
   return n;
 }
 
+/* Spielerkennung mit Toleranz: verschwindet der Sandbox-Ordner nur kurz (z. B. beim Laden des Spiels),
+   gilt das Spiel nicht als beendet und die Payloads werden nicht ein zweites Mal gestartet. */
 static void poll_games(void) {
   char now[MAX_RUN][16];
   int n = scan_running(now, MAX_RUN);
   long long t = now_ms();
   for (int i = 0; i < n; i++) {
-    if (in_list(g_running, g_nrunning, now[i])) continue;
+    int j;
+    for (j = 0; j < g_nrunning; j++) if (!strcmp(g_running[j], now[i])) break;
+    if (j < g_nrunning) { g_seen[j] = t; continue; }          /* laeuft weiter (oder kam nach kurzer Luecke zurueck) */
+    if (g_nrunning >= MAX_RUN) continue;
+    memcpy(g_running[g_nrunning], now[i], sizeof g_running[0]);
+    g_seen[g_nrunning++] = t;
     int k = schedule_title(now[i]);
     ev("Spiel gestartet: %s (%d Payload%s)", now[i], k, k == 1 ? "" : "s");
   }
-  for (int i = 0; i < g_nrunning; i++) {
-    if (in_list(now, n, g_running[i])) continue;
+  for (int i = 0; i < g_nrunning; ) {
+    if (in_list(now, n, g_running[i]) || t - g_seen[i] < END_GRACE_MS) { i++; continue; }
     int ks = stop_for_title(g_running[i]) + unload_for_title(g_running[i]);
     ev("Spiel beendet: %s%s", g_running[i], ks ? " - Payloads werden beendet" : "");
     for (int p = 0; p < g_npend; ) {          /* noch nicht faellige Starts verwerfen */
       if (!strcmp(g_pend[p].title, g_running[i])) pend_remove(p); else p++;
     }
+    memmove(g_running[i], g_running[i + 1], sizeof g_running[0] * (size_t)(g_nrunning - i - 1));
+    memmove(&g_seen[i], &g_seen[i + 1], sizeof g_seen[0] * (size_t)(g_nrunning - i - 1));
+    g_nrunning--;
   }
-  memcpy(g_running, now, sizeof now);
-  g_nrunning = n;
 
   for (int p = 0; p < g_npend; ) {
     if (g_pend[p].due <= t) { int r = g_pend[p].rule; pend_remove(p); run_rule(r, 0); }
@@ -1423,6 +1454,7 @@ int main(void) {
 
   /* Beim Start laufende Spiele nur merken, nicht ausloesen */
   g_nrunning = scan_running(g_running, MAX_RUN);
+  for (int i = 0; i < g_nrunning; i++) g_seen[i] = now_ms();
 
   /* Threads haben auf der PS5 nur einen kleinen Standard-Stack: grosse Puffer sind static,
      zusaetzlich 1 MiB Stack fuer den HTTP-Thread. Alle statischen Puffer werden nur unter

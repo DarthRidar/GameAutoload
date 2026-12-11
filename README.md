@@ -31,6 +31,8 @@ Beispiel: SnowRunner (`PPSA04930`) wird gestartet → GameAutoload schickt
   `/data/overlay/running.txt` und seinen Web-Port (8585, ggf. 8282/8989/9876) erkannt und beim Spielende über
   `/api/unload` sauber entladen, wenn GameAutoload es gestartet hat.
   Die Oberfläche zeigt bei jeder Payload live „● läuft“ bzw. „○ läuft nicht“ mit Grund und PID.
+- **Kein Doppelstart:** eine gerade gesendete Payload gilt 15 s lang als „wird gestartet“; verschwindet ein Spiel nur kurz
+  (z. B. beim Laden), gilt es erst nach 4 s als beendet.
 - **Payloads enden mit dem Spiel:** wird das Spiel geschlossen, beendet GameAutoload genau die Prozesse, die es für dieses
   Spiel gestartet hat (erst sauber per SIGTERM, nach 5 s notfalls hart). Pro Payload abschaltbar („Läuft weiter“).
   Payloads, die schon vorher liefen (z. B. per Port-Sperre übersprungen), bleiben unberührt.

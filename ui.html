@@ -136,7 +136,7 @@ function plOptions(r){const P=S.payloads||[];const known=P.some(p=>p.path===r.pa
 /* Überwachung: läuft die Payload gerade? (vom Dienst alle 3 s geprüft) */
 function runInfo(r){if(!r.saved||!r.path)return'';
   if(!r.run)return'<div class="rs off">○ läuft nicht</div>';
-  const how={gestartet:'von GameAutoload gestartet',prozess:'Prozess gefunden',port:'Port '+r.run_port+' belegt',eingeschleust:'läuft in der PS5-Oberfläche, Port '+r.run_port}[r.run_how]||r.run_how;
+  const how={gestartet:'von GameAutoload gestartet',prozess:'Prozess gefunden',port:'Port '+r.run_port+' belegt',eingeschleust:'läuft in der PS5-Oberfläche, Port '+r.run_port,startet:'wird gerade gestartet'}[r.run_how]||r.run_how;
   return '<div class="rs on">● läuft'+(r.run_pid?' · PID '+r.run_pid:'')+' · '+esc(how)+'</div>';}
 function elfInfo(r){if(!r.path)return'<span class="dim">Noch keine Payload gewählt</span>';
   if(r.elf)return'<span class="ok">✓ '+esc(r.elf.split('/').pop())+'</span>';
