@@ -34,7 +34,8 @@ Beispiel: SnowRunner (`PPSA04930`) wird gestartet → GameAutoload schickt
 - „Jetzt starten“ startet alle aktiven Payloads eines Spiels zum Testen
 - Pfad darf eine `.elf` **oder ein Ordner** sein – dann wird die neueste `.elf` darin genommen
   (z. B. `/data/pldmgr/payloads/SchneekettenMOD/`, bleibt nach Updates gültig)
-- Optionale Verzögerung pro Regel (ms); wird das Spiel vorher beendet, entfällt der Start
+- Optionale Verzögerung pro Payload in Sekunden (z. B. 10 oder 2,5); wird das Spiel vorher beendet, entfällt der Start.
+  Änderungen in der Oberfläche werden automatisch gespeichert
 - Optionale Port-Sperre: ist der Port schon belegt (Dienst läuft bereits), wird nicht erneut gestartet
 - Weboberfläche: laufende Spiele (mit „+ Regel“), Regeln bearbeiten, „Jetzt starten“ zum Testen, Protokoll
 - Auswahl aller Payloads aus Payload Manager NG – aus Repos (`payloads/repo/`), hochgeladene (`payloads/local/`),

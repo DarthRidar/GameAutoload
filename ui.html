@@ -92,7 +92,7 @@ a.upd{display:none;padding:8px 14px;border-radius:99px;background:#ffb34722;bord
 <div class="layout">
 <section>
 <div class="card"><h2>Spiele &amp; Payloads</h2>
-<div class="dim" style="margin:-4px 0 12px">Die Payloads starten in der angezeigten Reihenfolge, sobald das Spiel geöffnet wird (mind. 0,3 s Abstand). Verzögerung zählt ab Spielstart.</div>
+<div class="dim" style="margin:-4px 0 12px">Die Payloads starten in der angezeigten Reihenfolge, sobald das Spiel geöffnet wird (mind. 0,3 s Abstand). Die Verzögerung (in Sekunden) zählt ab Spielstart. Änderungen werden automatisch gespeichert.</div>
 <div id="rules"></div>
 <div class="row" style="margin-top:12px"><button class="pri" onclick="openPick('')">+ Spiel hinzufügen</button><button onclick="save()">Speichern</button></div>
 <div id="msg" class="dim"></div>
@@ -152,10 +152,10 @@ function draw(){
    ${g.rows.map((i,n)=>{const r=R[i];const custom=r.path&&!(S.payloads||[]).some(p=>p.path===r.path)||r.custom;return `<div class="prow${r.on?'':' off'}">
     <span class="num">${n+1}</span>
     <div class="pmain"><select onchange="selPl(${i},this.value)">${plOptions(r)}</select>
-     ${custom?`<input type="text" value="${esc(r.path)}" placeholder="/data/… (.elf oder Ordner)" oninput="set(${i},'path',this.value)">`:''}
+     ${custom?`<input type="text" value="${esc(r.path)}" placeholder="/data/… (.elf oder Ordner)" oninput="set(${i},'path',this.value)" onchange="autoSave()">`:''}
      <div class="dim">${elfInfo(r)}</div>${runInfo(r)}</div>
-    <div class="popts"><label class="sm">Verzögerung (ms)<input type="text" value="${r.delay||0}" oninput="set(${i},'delay',parseInt(this.value)||0)"></label>
-     <label class="sm" title="Läuft auf diesem Port schon etwas, gilt die Payload als gestartet">Port<input type="text" value="${r.port||''}" placeholder="${!r.port&&r.run_port?'auto '+r.run_port:'–'}" oninput="set(${i},'port',parseInt(this.value)||0)"></label>
+    <div class="popts"><label class="sm" title="Wartezeit ab Spielstart in Sekunden, z. B. 10 oder 2,5">Verzögerung (s)<input type="text" inputmode="decimal" value="${fmtSec(r.delay)}" oninput="setSec(${i},this.value)" onchange="autoSave()"></label>
+     <label class="sm" title="Läuft auf diesem Port schon etwas, gilt die Payload als gestartet">Port<input type="text" value="${r.port||''}" placeholder="${!r.port&&r.run_port?'auto '+r.run_port:'–'}" oninput="set(${i},'port',parseInt(this.value)||0)" onchange="autoSave()"></label>
      <button class="small${r.stop!==0?' on':''}" onclick="togStop(${i})" title="Beim Schließen des Spiels diese Payload beenden">${r.stop!==0?'■ Endet mit Spiel':'▶ Läuft weiter'}</button></div>
     <span class="ctl"><button class="${r.on?'on':''}" onclick="tog(${i})">${r.on?'Aktiv':'Aus'}</button>
      <button onclick="mv(${i},-1)"${n?'':' disabled'} title="nach oben">▲</button><button onclick="mv(${i},1)"${n<g.rows.length-1?'':' disabled'} title="nach unten">▼</button>
@@ -164,8 +164,13 @@ function draw(){
    </div>`}).join(''):'<div class="dim">Noch keine Spiele. Mit „+ Spiel hinzufügen“ ein Spiel auswählen.</div>';
 }
 function set(i,k,v){R[i][k]=v;dirty=true;$('msg').textContent='Ungespeicherte Änderungen';}
+/* Verzögerung: Anzeige/Eingabe in Sekunden, gespeichert in ms */
+function fmtSec(ms){ms=ms|0;return ms?String(Math.round(ms/100)/10).replace('.',','):'0';}
+function setSec(i,v){const x=parseFloat(String(v).replace(',','.'));set(i,'delay',isFinite(x)&&x>0?Math.min(Math.round(x*1000),600000):0);}
+/* automatisch speichern, wenn alles vollständig ist (unvollständige neue Zeilen nicht verwerfen) */
+function autoSave(){if(R.some(r=>!/^[A-Z]{4}\d{5}$/.test(r.title)||!String(r.path).startsWith('/'))){$('msg').textContent='Noch nicht gespeichert – erst bei allen Payloads eine Auswahl treffen';return}save();}
 function selPl(i,v){if(v==='custom'){R[i].custom=1;R[i].path=R[i].path||'';}else if(v===''){R[i].path='';R[i].custom=0}else{const p=S.payloads[+v];R[i].path=p.path;R[i].elf=p.elf;R[i].custom=0}
-  R[i].saved=0;dirty=true;$('msg').textContent='Ungespeicherte Änderungen';draw();}
+  R[i].saved=0;dirty=true;$('msg').textContent='Ungespeicherte Änderungen';draw();if(v!=='custom')autoSave();}
 function togStop(i){R[i].stop=R[i].stop===0?1:0;dirty=true;draw();save();}
 function tog(i){R[i].on=R[i].on?0:1;dirty=true;draw();save();}
 async function delr(i){if(!await ask('Diese Payload aus dem Spiel entfernen?',{ok:'Entfernen'}))return;R.splice(i,1);dirty=true;draw();save();}
