@@ -51,8 +51,6 @@ jobs:
         run: |
           SDK=$(dirname "$(dirname "$(find /opt/ps5sdk -path '*/toolchain/prospero.mk' | head -1)")")
           echo "SDK gefunden in: $SDK"
-          # ps5-web-browser-fullscreen (GPL-3.0) am festen Commit bauen und einbetten
-          make wbf PS5_PAYLOAD_SDK="$SDK"
           make PS5_PAYLOAD_SDK="$SDK"
           python3 mkjson.py GameAutoload_v$(cat VERSION).elf GameAutoload_v$(cat VERSION).elf
           ls -l GameAutoload_v*.elf*

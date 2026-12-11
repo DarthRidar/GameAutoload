@@ -36,11 +36,15 @@ In C-Kommentaren und Benachrichtigungen ohne Umlaute schreiben (ae/oe/ue), in HT
 - Medien-Kachel: `tile/param.json` (eigene Titel-ID, `deeplinkUri` = `http://127.0.0.1:<Port>/`) + `tile/icon0.png` (512×512,
   Quelle `icon.svg`); die CI baut daraus mit kvnhrt/ps5-browser-app `<Name>_PS5.pkg` und hängt es an jedes Release.
 
-## Lizenz & eingebettete Software
-- GameAutoload ist **GPL-3.0-or-later** (bettet owendswang/ps5-web-browser-fullscreen ein). Neue Dateien mit `SPDX-License-Identifier`.
-- Eingebettete Fremd-Payloads: fester Commit in `vendor/<NAME>_COMMIT`, unverändert gebaut (`make wbf`), per `.incbin` eingebettet,
-  zur Laufzeit nach `/data/GameAutoload/<name>/` geschrieben und als eigener Prozess über elfldr gestartet (nie im eigenen Prozess).
-  Herkunft/Lizenz in `THIRD_PARTY_NOTICES.md` pflegen.
+## Lizenz
+- GameAutoload ist **GPL-3.0-or-later**. Neue Dateien mit `SPDX-License-Identifier`.
+- Keine Fremd-Payloads einbetten, die in die PS5-Oberfläche (ShellUI) eingreifen – die Vollbild-Funktion
+  (ps5-web-browser-fullscreen) war unzuverlässig und wurde in v0.8.0 entfernt.
+
+## Überwachung
+- Vor jedem Start prüfen, ob die Payload schon läuft: selbst gestartet (PID+Startzeit) → Prozessname (Stamm ohne
+  Version/.elf, gekürzte Namen) → Port (eingetragen oder `KNOWN_PORTS`). Nie doppelt starten, Fremdes nie beenden.
+- Eigene Payloads mit fester Port-Nummer in `KNOWN_PORTS` aufnehmen.
 
 ## Build & Release
 - `VERSION`-Datei (z. B. `0.1.0`) ist die einzige Versionsquelle. Payload-Datei heißt immer `<Name>_vX.Y.Z.elf`.

@@ -13,8 +13,6 @@ main{max-width:1840px;margin:0 auto;padding:28px 28px 60px}
 @media(max-width:1250px){.layout{grid-template-columns:minmax(0,1fr)}}
 #rules{display:grid;grid-template-columns:minmax(0,1fr);gap:18px}
 #rules .rule{margin:0}
-.seg{display:flex;gap:0}.seg button{flex:1;border-radius:0}.seg button:first-child{border-radius:10px 0 0 10px}.seg button:last-child{border-radius:0 10px 10px 0}
-.seg button.sel{background:linear-gradient(180deg,#3d97ff,#1e6fe0);border-color:#5aa8ff;font-weight:600}
 header{display:flex;align-items:center;gap:18px;margin-bottom:22px;flex-wrap:wrap}
 header svg{width:72px;height:72px;filter:drop-shadow(0 0 16px #2f8bff99);flex:none}
 h1{margin:0;font-size:28px;letter-spacing:3px;font-weight:800}
@@ -56,6 +54,7 @@ label.sm input{width:100%}
 }
 select{font:inherit;color:var(--txt);background:#081229;border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
 select:focus{outline:3px solid var(--ice);outline-offset:2px}
+.rs{font-size:14px;font-weight:600}.rs.on{color:var(--ok)}.rs.off{color:var(--dim);font-weight:400}
 button.small{padding:7px 12px;font-size:14px}
 .proc{font-size:14px;margin:4px 0 0 6px}.rgame{margin-bottom:10px}
 button:disabled{opacity:.35;cursor:default}
@@ -101,10 +100,6 @@ a.upd{display:none;padding:8px 14px;border-radius:99px;background:#ffb34722;bord
 </section>
 <aside>
 <div class="card"><h2>Laufende Spiele</h2><div id="running" class="dim">–</div></div>
-<div class="card"><h2>Browser-Ansicht</h2>
-<div class="seg" id="bseg"><button data-m="vollbild" onclick="setBrowser('vollbild')">Vollbild</button><button data-m="normal" onclick="setBrowser('normal')">Normal</button><button data-m="aus" onclick="setBrowser('aus')">Nicht ändern</button></div>
-<div id="binfo" class="dim" style="margin-top:10px"></div>
-</div>
 <div class="card"><h2>Protokoll</h2><pre id="log"></pre></div>
 <div class="dim">ELF-Loader: 127.0.0.1:<span id="lp"></span> · Ein Ordner als Pfad nimmt immer die neueste .elf darin – so bleibt die Regel auch nach Updates gültig.</div>
 </aside>
@@ -138,6 +133,11 @@ function groups(){const o=[];for(let i=0;i<R.length;i++){let g=o.find(x=>x.title
 function plOptions(r){const P=S.payloads||[];const known=P.some(p=>p.path===r.path);
   return `<option value="">– Payload wählen –</option>`+P.map((p,k)=>`<option value="${k}"${p.path===r.path?' selected':''}>${esc(p.name)} · ${esc(p.where)}</option>`).join('')+
     `<option value="custom"${r.path&&!known?' selected':''}>Eigener Pfad …</option>`;}
+/* Überwachung: läuft die Payload gerade? (vom Dienst alle 3 s geprüft) */
+function runInfo(r){if(!r.saved||!r.path)return'';
+  if(!r.run)return'<div class="rs off">○ läuft nicht</div>';
+  const how={gestartet:'von GameAutoload gestartet',prozess:'Prozess gefunden',port:'Port '+r.run_port+' belegt'}[r.run_how]||r.run_how;
+  return '<div class="rs on">● läuft'+(r.run_pid?' · PID '+r.run_pid:'')+' · '+esc(how)+'</div>';}
 function elfInfo(r){if(!r.path)return'<span class="dim">Noch keine Payload gewählt</span>';
   if(r.elf)return'<span class="ok">✓ '+esc(r.elf.split('/').pop())+'</span>';
   const p=(S.payloads||[]).find(x=>x.path===r.path);if(p&&p.elf)return'<span class="ok">✓ '+esc(p.elf)+'</span>';
@@ -153,9 +153,9 @@ function draw(){
     <span class="num">${n+1}</span>
     <div class="pmain"><select onchange="selPl(${i},this.value)">${plOptions(r)}</select>
      ${custom?`<input type="text" value="${esc(r.path)}" placeholder="/data/… (.elf oder Ordner)" oninput="set(${i},'path',this.value)">`:''}
-     <div class="dim">${elfInfo(r)}</div></div>
+     <div class="dim">${elfInfo(r)}</div>${runInfo(r)}</div>
     <div class="popts"><label class="sm">Verzögerung (ms)<input type="text" value="${r.delay||0}" oninput="set(${i},'delay',parseInt(this.value)||0)"></label>
-     <label class="sm">Port-Sperre<input type="text" value="${r.port||''}" placeholder="–" oninput="set(${i},'port',parseInt(this.value)||0)"></label>
+     <label class="sm" title="Läuft auf diesem Port schon etwas, gilt die Payload als gestartet">Port<input type="text" value="${r.port||''}" placeholder="${!r.port&&r.run_port?'auto '+r.run_port:'–'}" oninput="set(${i},'port',parseInt(this.value)||0)"></label>
      <button class="small${r.stop!==0?' on':''}" onclick="togStop(${i})" title="Beim Schließen des Spiels diese Payload beenden">${r.stop!==0?'■ Endet mit Spiel':'▶ Läuft weiter'}</button></div>
     <span class="ctl"><button class="${r.on?'on':''}" onclick="tog(${i})">${r.on?'Aktiv':'Aus'}</button>
      <button onclick="mv(${i},-1)"${n?'':' disabled'} title="nach oben">▲</button><button onclick="mv(${i},1)"${n<g.rows.length-1?'':' disabled'} title="nach unten">▼</button>
@@ -203,25 +203,7 @@ async function save(){
 async function runT(t){if(dirty){await save();if(dirty)return}const j=await(await fetch('/api/runtitle?t='+t,{method:'POST'})).json();
   $('msg').innerHTML=j.ok?'<span class="ok">Payloads werden gestartet …</span>':'<span class="bad">Keine aktive Payload für dieses Spiel.</span>';setTimeout(()=>load(false),1500);}
 async function quit(){if(!await ask('GameAutoload beenden? Spiele lösen dann keine Payloads mehr aus.',{ok:'Beenden'}))return;try{await fetch('/api/quit',{method:'POST'});}catch(e){}$('msg').textContent='Beendet.';}
-function drawBrowser(){
-  document.querySelectorAll('#bseg button').forEach(b=>b.classList.toggle('sel',b.dataset.m===S.browser));
-  const fs=S.browser_fs,rs=S.browser_rs,src='https://github.com/owendswang/ps5-web-browser-fullscreen';
-  let h;
-  if(S.browser_embedded&&fs&&rs)h='<span class="ok">✓ eingebaut</span> – ps5-web-browser-fullscreen von owendswang (GPL-3.0), Stand '+esc(S.wbf_commit.slice(0,7));
-  else{h=(fs?'<span class="ok">✓ '+esc(fs.split('/').pop())+'</span>':'<span class="bad">✗ web-browser-fullscreen.elf fehlt</span>')+' · '+
-        (rs?'<span class="ok">✓ '+esc(rs.split('/').pop())+'</span>':'<span class="bad">✗ web-browser-restore.elf fehlt</span>');
-   if(!fs||!rs)h+='<br>In Payload Manager NG als Quelle hinzufügen: <b>'+src+'</b>';}
-  h+='<br>'+(S.browser==='vollbild'?'Vollbild wird bei jedem Start von GameAutoload automatisch angewendet.':S.browser==='normal'?'Normale Ansicht wird beim Umschalten angewendet.':'GameAutoload verändert die Browser-Ansicht nicht.');
-  const M={'vollbild-ok':'Vollbild angewendet – Browser schließen und neu öffnen.','normal-ok':'Normale Ansicht angewendet – Browser schließen und neu öffnen.',
-    'fehlt-fullscreen':'web-browser-fullscreen.elf nicht gefunden.','fehlt-restore':'web-browser-restore.elf nicht gefunden.','aus':'',
-    'laeuft':'Die Vollbild-Payload arbeitet noch – kurz warten und dann erneut wählen.'};
-  const bm=S.browser_msg||'',bt=bm.startsWith('fehler:')?'Senden fehlgeschlagen: '+bm.slice(7):M[bm];
-  if(bt)h+='<br><span style="color:'+(bm.includes('ok')?'var(--ice)':'var(--bad)')+'">'+esc(bt)+'</span>';
-  h+='<br>Gilt für alle Seiten im PS5-Browser. Wirkt nach Schließen und erneutem Öffnen des Browsers.';
-  $('binfo').innerHTML=h;}
-async function setBrowser(m){S.browser=m;drawBrowser();try{await fetch('/api/browser?mode='+m,{method:'POST'})}catch(e){}load(false);}
 function render(force){
-  drawBrowser();
   $('ver').textContent='v'+S.version;$('lp').textContent=S.loader_port;
   const js=JSON.stringify(S.rules)+JSON.stringify(S.payloads);
   if(force||(!dirty&&js!==lastRules)){lastRules=js;R=S.rules.map(r=>({...r,saved:1}));draw();}   /* nur neu zeichnen, wenn sich etwas geändert hat (Fokus bleibt) */

@@ -23,6 +23,11 @@ Beispiel: SnowRunner (`PPSA04930`) wird gestartet → GameAutoload schickt
   Spiel antippen statt Title-ID eintippen; Suche, „Neu einlesen“ und manuelle Title-ID als Rückfall
 - **Mehrere Payloads pro Spiel:** eine Karte je Spiel, Payloads per Auswahlliste hinzufügen, Reihenfolge mit ▲/▼ –
   sie starten in dieser Reihenfolge (mind. 0,3 s Abstand), jede einzeln an/aus schaltbar
+- **Überwachung:** vor jedem Start prüft GameAutoload, ob die Payload schon läuft, und startet sie dann nicht doppelt.
+  Erkannt wird sie (1) als von GameAutoload gestarteter Prozess, (2) an einem Prozess mit passendem Namen
+  (Dateiname ohne Version, auch gekürzt) oder (3) an ihrem belegten Port – eingetragen oder bekannt
+  (ftpsrv 2121, shsrv 2323, klogsrv 3232, websrv 8080, GWEN-RePLAY 8787, SchneekettenMOD 9478).
+  Die Oberfläche zeigt bei jeder Payload live „● läuft“ bzw. „○ läuft nicht“ mit Grund und PID.
 - **Payloads enden mit dem Spiel:** wird das Spiel geschlossen, beendet GameAutoload genau die Prozesse, die es für dieses
   Spiel gestartet hat (erst sauber per SIGTERM, nach 5 s notfalls hart). Pro Payload abschaltbar („Läuft weiter“).
   Payloads, die schon vorher liefen (z. B. per Port-Sperre übersprungen), bleiben unberührt.
@@ -36,24 +41,6 @@ Beispiel: SnowRunner (`PPSA04930`) wird gestartet → GameAutoload schickt
   alte Ordner (`payloads/<Name>/`) und vom USB-Stick (`/mnt/usbN/pldmgr/`), mit Namen aus `meta.json`
 - Update-Hinweis in der Oberfläche (vergleicht mit der Datei `VERSION` in diesem Repository)
 - Läuft dauerhaft, bis in der Oberfläche **Beenden** gedrückt wird
-
-## Browser-Ansicht: Vollbild oder normal
-
-GameAutoload kann den PS5-Browser auf **Vollbild (1920×1080, ohne Rahmen)** umstellen. Dafür sind die Payloads von
-[owendswang/ps5-web-browser-fullscreen](https://github.com/owendswang/ps5-web-browser-fullscreen) **fest eingebaut**
-(laut Projekt auf FW 13.60 getestet) – nichts muss zusätzlich installiert werden. Die Umstellung gilt für **alle**
-Seiten im Browser, also auch für die Kacheln von GameAutoload und SchneekettenMOD.
-
-In der Oberfläche unter **Browser-Ansicht** wählen:
-- **Vollbild** (Standard) – wird bei jedem Start von GameAutoload automatisch angewendet (nach einem Neustart der PS5 ist der Patch weg)
-- **Normal** – schickt einmal `web-browser-restore.elf`
-- **Nicht ändern** – GameAutoload fasst den Browser nicht an
-
-Danach den Browser schließen und neu öffnen – erst dann greift die Änderung.
-
-Eingebaut ist der Stand aus `vendor/WBF_COMMIT`; GameAutoload legt die beiden Dateien beim Start unter
-`/data/GameAutoload/wbf/` ab und startet sie über den ELF-Loader als eigene Prozesse. Ein Build ohne `make wbf`
-sucht sie stattdessen im Payload Manager NG.
 
 Die Oberfläche nutzt die volle Breite: auf dem Fernseher stehen Spiele nebeneinander, rechts Status,
 Browser-Ansicht und Protokoll; auf schmalen Bildschirmen wird alles untereinander angeordnet.
@@ -81,8 +68,6 @@ Die Kachel startet die Payload nicht selbst – GameAutoload muss laufen (Autolo
 | Datei | Inhalt |
 |---|---|
 | `rules.txt` | eine Zeile je Payload: `an\|TITLEID\|Name\|Pfad\|Verzögerung ms\|Port\|mit Spiel beenden (1/0)` – gleiche TITLEID = mehrere Payloads, Reihenfolge = Startreihenfolge |
-| `wbf/` | eingebaute `web-browser-fullscreen.elf` / `web-browser-restore.elf` |
-| `settings.txt` | `browser=vollbild\|normal\|aus` – Browser-Ansicht |
 | `loader.txt` | anderer Port des ELF-Loaders (Standard `9021`) |
 | `events.log` | Ereignisprotokoll |
 | `alive.txt` | Lebenszeichen bzw. „sauber …“ nach regulärem Ende |
@@ -97,7 +82,6 @@ Beispiel `rules.txt`:
 
 ```sh
 export PS5_PAYLOAD_SDK=/opt/ps5-payload-sdk
-make wbf             # ps5-web-browser-fullscreen am festen Commit bauen (wird eingebettet)
 make                 # GameAutoload_v<Version>.elf
 make deploy          # per FTP in den Payload Manager (PS5_HOST=…)
 make test            # direkt an Port 9021 senden
@@ -111,6 +95,8 @@ ein Release `vX.Y.Z (Beta)` mit `.elf`, `.elf.json` und der Kachel `GameAutoload
 
 ## Hinweise
 
+- Payloads, die Payload Manager NG startet, heißen als Prozess `payload.elf` (sofern sie sich nicht selbst benennen).
+  Solche Payloads erkennt die Überwachung nur über ihren Port – bei unbekannten Payloads den Port im Feld **Port** eintragen.
 - GameAutoload startet Payloads über den Pfad-Modus des ELF-Loaders (`file:/pfad/x.elf`). Dann trägt der Prozess den
   Dateinamen und lässt sich dem Spiel zuordnen. Ältere Loader ohne diesen Modus bekommen die Datei wie bisher als Bytes.
 
@@ -120,6 +106,4 @@ ein Release `vX.Y.Z (Beta)` mit `.elf`, `.elf.json` und der Kachel `GameAutoload
 
 ## Lizenz
 
-GameAutoload steht unter der **GNU General Public License v3.0 oder neuer** (`LICENSE`), weil es
-ps5-web-browser-fullscreen (GPL-3.0) enthält. Herkunft und Lizenzen der eingebetteten Teile: `THIRD_PARTY_NOTICES.md`.
-Dank an **owendswang** für ps5-web-browser-fullscreen.
+GameAutoload steht unter der **GNU General Public License v3.0 oder neuer** (`LICENSE`).

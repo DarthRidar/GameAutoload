@@ -21,8 +21,6 @@
  *                    Port    optional: laeuft auf diesem Port schon etwas, wird nicht gestartet
  *                            (verhindert Doppelstart von Diensten wie SchneekettenMOD, 9478)
  *   loader.txt     anderer Port des ELF-Loaders (Standard 9021)
- *   settings.txt   browser=vollbild|normal|aus (Browser-Ansicht, siehe unten)
- *   wbf/           eingebettete web-browser-fullscreen.elf / web-browser-restore.elf
  *   events.log     Ereignisprotokoll
  *   alive.txt      Lebenszeichen alle 10 s bzw. "sauber ..." nach regulaerem Ende
  *
@@ -565,14 +563,82 @@ static int stop_for_title(const char *title) {
   return n;
 }
 
+/* ------------------------------------------------------------ Ueberwachung: laeuft die Payload schon?
+ * Reihenfolge der Pruefung:
+ *   1. von GameAutoload selbst gestartet und noch am Leben   -> "gestartet"
+ *   2. Prozess mit passendem Namen (Dateiname ohne Version/.elf, Gross/Klein egal;
+ *      vom System auf 19 Zeichen gekuerzte Namen zaehlen)    -> "prozess"
+ *   3. Port der Payload ist belegt (eingetragen oder bekannt) -> "port"
+ * Von Payload Manager NG als Bytes gestartete Payloads heissen "payload.elf" und sind nur
+ * ueber 3. erkennbar, wenn sie sich nicht selbst umbenennen. */
+static void name_from_file(const char *f, char *out, size_t n);
+static const struct { const char *prefix; int port; } KNOWN_PORTS[] = {
+  { "ftpsrv", 2121 }, { "shsrv", 2323 }, { "klogsrv", 3232 }, { "websrv", 8080 },
+  { "GWEN-RePLAY", 8787 }, { "SchneekettenMOD", 9478 }, { "GameAutoload", 9479 },
+};
+static int known_port(const char *stem) {
+  for (size_t i = 0; i < sizeof KNOWN_PORTS / sizeof KNOWN_PORTS[0]; i++)
+    if (!strncasecmp(stem, KNOWN_PORTS[i].prefix, strlen(KNOWN_PORTS[i].prefix))) return KNOWN_PORTS[i].port;
+  return 0;
+}
+
+typedef struct { int run; const char *how; int pid; int port; } pstat_t;
+
+/* Stamm einer Payload aus dem Regelpfad: ".../SchneekettenMOD_v0.9.2.elf" -> "SchneekettenMOD" */
+static void rule_stem(const rule_t *r, char *out, size_t n) {
+  char elf[600];
+  out[0] = 0;
+  if (resolve_elf(r->path, elf, sizeof elf)) return;
+  const char *b = strrchr(elf, '/');
+  name_from_file(b ? b + 1 : elf, out, n);
+}
+
+static int stem_matches_proc(const char *stem, const char *comm) {
+  char ps[64];
+  size_t sl = strlen(stem), cl = strlen(comm);
+  if (sl < 3 || cl < 3 || !strcasecmp(stem, "payload")) return 0;
+  name_from_file(comm, ps, sizeof ps);
+  if (!strcasecmp(ps, stem)) return 1;
+  /* gekuerzter Prozessname (19 Zeichen, Linux-Test: 15): Anfang des Stamms */
+  return cl >= 15 && !strncasecmp(stem, comm, cl < sl ? cl : sl);
+}
+
+/* np = Anzahl Eintraege in g_procs (aktuelle Prozessliste) */
+static void payload_status(const rule_t *r, int np, pstat_t *st) {
+  char stem[128];
+  rule_stem(r, stem, sizeof stem);
+  memset(st, 0, sizeof *st);
+  st->how = "";
+  st->port = r->port ? r->port : known_port(stem);
+  if (stem[0]) {
+    for (int k = 0; k < g_ntrack; k++) {
+      char ts[128];
+      name_from_file(g_track[k].label, ts, sizeof ts);
+      if (!g_track[k].termed && !strcasecmp(ts, stem) && alive_in(np, g_track[k].pid, g_track[k].start)) {
+        st->run = 1; st->how = "gestartet"; st->pid = g_track[k].pid; return;
+      }
+    }
+    for (int i = 0; i < np; i++)
+      if (!g_procs[i].zombie && g_procs[i].pid != getpid() && stem_matches_proc(stem, g_procs[i].name)) {
+        st->run = 1; st->how = "prozess"; st->pid = g_procs[i].pid; return;
+      }
+  }
+  if (st->port && port_in_use(st->port)) { st->run = 1; st->how = "port"; }
+}
+
 /* Regel ausfuehren (g_lock gehalten). manual = ueber "Jetzt starten" */
 static void run_rule(int i, int manual) {
   if (i < 0 || i >= g_nrules) return;
   rule_t *r = &g_rules[i];
   const char *label = r->name[0] ? r->name : r->path;
-  if (r->port && port_in_use(r->port)) {
-    ev("%s: uebersprungen, Port %d ist schon belegt (laeuft bereits)", label, r->port);
-    if (manual) notify("%s laeuft bereits (Port %d)", label, r->port);
+  pstat_t st;
+  payload_status(r, proc_list(g_procs, MAX_PROC), &st);
+  if (st.run) {
+    char stem[128];
+    rule_stem(r, stem, sizeof stem);
+    if (!strcmp(st.how, "port")) ev("%s laeuft bereits (Port %d belegt) - nicht erneut gestartet", stem[0] ? stem : label, st.port);
+    else ev("%s laeuft bereits (PID %d, %s) - nicht erneut gestartet", stem[0] ? stem : label, st.pid, st.how);
+    if (manual) notify("%s laeuft bereits", stem[0] ? stem : label);
     return;
   }
   char elf[600], err[128];
@@ -1023,172 +1089,18 @@ static void scan_payloads(int force) {
   g_pl_at = now_ms();
 }
 
-/* ------------------------------------------------------------ Browser-Ansicht
- * Nutzt die Payloads von owendswang/ps5-web-browser-fullscreen (GPL-3.0). Sie sind in GameAutoload eingebettet
- * (make wbf, Commit in vendor/WBF_COMMIT) und werden beim Start nach /data/GameAutoload/wbf/ geschrieben;
- * fehlen sie (Build ohne make wbf), werden sie im Payload Manager NG gesucht:
- *   web-browser-fullscreen*.elf  -> Browser 1920x1080 ohne Rahmen (gilt fuer alle Seiten, bis zum Neustart)
- *   web-browser-restore*.elf     -> normale Ansicht
- * Modus in settings.txt (browser=vollbild|normal|aus). "vollbild" wird bei jedem Start von GameAutoload
- * angewendet (nach einem Neustart der PS5 ist der Patch weg). Wirkt erst nach Schliessen/Oeffnen des Browsers. */
-static char g_browser[16] = "vollbild";
-
-#ifndef WBF_COMMIT
-#define WBF_COMMIT ""
-#endif
-#ifdef WBF_EMBED
-__asm__(".section .rodata\n.balign 16\n"
-        ".global wbf_fs_start\nwbf_fs_start:\n.incbin \"" WBF_PATH "/web-browser-fullscreen.elf\"\n.global wbf_fs_end\nwbf_fs_end:\n"
-        ".balign 16\n"
-        ".global wbf_rs_start\nwbf_rs_start:\n.incbin \"" WBF_PATH "/web-browser-restore.elf\"\n.global wbf_rs_end\nwbf_rs_end:\n"
-        ".previous\n");
-extern const unsigned char wbf_fs_start[], wbf_fs_end[], wbf_rs_start[], wbf_rs_end[];
-#endif
-static char g_wbf_fs[400] = "", g_wbf_rs[400] = "";   /* abgelegte eingebettete Payloads (leer = nicht vorhanden) */
-
-#ifdef WBF_EMBED
-/* Datei nur schreiben, wenn sie fehlt oder anders ist */
-static int write_blob(const char *path, const unsigned char *d, size_t n) {
-  FILE *f = fopen(path, "rb");
-  if (f) {
-    static unsigned char cmpbuf[65536];
-    size_t off = 0, r;
-    int same = 1;
-    while (same && (r = fread(cmpbuf, 1, sizeof cmpbuf, f)) > 0) {
-      if (off + r > n || memcmp(cmpbuf, d + off, r)) same = 0;
-      off += r;
-    }
-    fclose(f);
-    if (same && off == n) return 0;
-  }
-  char tmp[420];
-  snprintf(tmp, sizeof tmp, "%s.tmp", path);
-  f = fopen(tmp, "wb");
-  if (!f) return -1;
-  int ok = fwrite(d, 1, n, f) == n;
-  if (fclose(f) || !ok) { unlink(tmp); return -1; }
-  chmod(tmp, 0755);
-  return rename(tmp, path);
-}
-#endif
-
-static void install_wbf(void) {
-#ifdef WBF_EMBED
-  char dir[320], fs[400], rs[400];
-  snprintf(dir, sizeof dir, "%s/wbf", g_base);
-  mkdirs(dir);
-  snprintf(fs, sizeof fs, "%.300s/web-browser-fullscreen.elf", dir);
-  snprintf(rs, sizeof rs, "%.300s/web-browser-restore.elf", dir);
-  if (!write_blob(fs, wbf_fs_start, (size_t)(wbf_fs_end - wbf_fs_start)) &&
-      !write_blob(rs, wbf_rs_start, (size_t)(wbf_rs_end - wbf_rs_start))) {
-    snprintf(g_wbf_fs, sizeof g_wbf_fs, "%s", fs);
-    snprintf(g_wbf_rs, sizeof g_wbf_rs, "%s", rs);
-  } else ev("Eingebaute Vollbild-Payloads konnten nicht abgelegt werden (%s)", dir);
-#endif
-}
-
-/* Pfad der Vollbild- bzw. Restore-Payload: eingebaut, sonst aus dem Payload Manager. 1 = eingebaut */
-static int find_payload_file(const char *w1, const char *w2, char *out, size_t n);
-static int browser_elf(int full, char *out, size_t n) {
-  const char *e = full ? g_wbf_fs : g_wbf_rs;
-  if (e[0] && fsize(e) > 0) { snprintf(out, n, "%s", e); return 1; }
-  if (find_payload_file("browser", full ? "fullscreen" : "restore", out, n)) out[0] = 0;
-  return 0;
-}
-static long long g_browser_due = -1;       /* geplantes Anwenden beim Start */
-static char g_browser_last[160] = "";      /* letzte Rueckmeldung als Kuerzel (Text macht die Oberflaeche) */
-
-/* Suche eine .elf, deren Dateiname alle Woerter enthaelt, in allen Payload-Ablagen */
-static int find_payload_file(const char *w1, const char *w2, char *out, size_t n) {
-  scan_payloads(0);
-  for (int i = 0; i < g_npl; i++) {
-    const char *p = g_pl[i].path;
-    size_t l = strlen(p);
-    if (l && p[l - 1] != '/') {             /* einzelne Datei (USB) */
-      const char *b = strrchr(p, '/');
-      b = b ? b + 1 : p;
-      if (strcasestr(b, w1) && strcasestr(b, w2)) { snprintf(out, n, "%.590s", p); return 0; }
-      continue;
-    }
-    DIR *d = opendir(p);
-    if (!d) continue;
-    struct dirent *e;
-    int found = 0;
-    while (!found && (e = readdir(d)))
-      if (is_elf_name(e->d_name) && strcasestr(e->d_name, w1) && strcasestr(e->d_name, w2)) {
-        snprintf(out, n, "%.400s%.150s", p, e->d_name);
-        found = 1;
-      }
-    closedir(d);
-    if (found) return 0;
-  }
-  return -1;
-}
-
-static void save_settings(void) {
-  char p[400], t[64];
-  snprintf(p, sizeof p, "%s/settings.txt", g_base);
-  snprintf(t, sizeof t, "browser=%s\n", g_browser);
-  write_text(p, t);
-}
-
-static void load_settings(void) {
-  char p[400], line[128];
-  snprintf(p, sizeof p, "%s/settings.txt", g_base);
-  FILE *f = fopen(p, "r");
-  if (!f) return;
-  while (fgets(line, sizeof line, f)) {
-    line[strcspn(line, "\r\n")] = 0;
-    if (!strncmp(line, "browser=", 8) && (!strcmp(line + 8, "vollbild") || !strcmp(line + 8, "normal") || !strcmp(line + 8, "aus")))
-      snprintf(g_browser, sizeof g_browser, "%.15s", line + 8);
-  }
-  fclose(f);
-}
-
-/* laeuft gerade eine Vollbild-/Restore-Payload? (zwei gleichzeitig wuerden sich in der ShellUI stoeren) */
-static int browser_payload_running(void) {
-  int n = proc_list(g_procs, MAX_PROC);
-  for (int i = 0; i < n; i++)
-    if (!g_procs[i].zombie && !strncmp(g_procs[i].name, "web-browser-", 12)) return 1;
-  return 0;
-}
-
-/* Modus jetzt anwenden (g_lock gehalten). 0 = gesendet */
-static int apply_browser(const char *mode) {
-  char elf[600], err[128];
-  if (strcmp(mode, "aus") && browser_payload_running()) {
-    snprintf(g_browser_last, sizeof g_browser_last, "laeuft");
-    ev("Browser-Ansicht: Vollbild-Payload laeuft noch, kein zweiter Start");
-    return -1;
-  }
-  if (!strcmp(mode, "aus")) { snprintf(g_browser_last, sizeof g_browser_last, "aus"); return 0; }
-  int full = !strcmp(mode, "vollbild");
-  browser_elf(full, elf, sizeof elf);
-  if (!elf[0]) {
-    snprintf(g_browser_last, sizeof g_browser_last, "fehlt-%s", full ? "fullscreen" : "restore");
-    ev("Browser-Ansicht: web-browser-%s.elf nicht gefunden", full ? "fullscreen" : "restore");
-    return -1;
-  }
-  if (send_elf(elf, err, sizeof err, NULL)) {
-    snprintf(g_browser_last, sizeof g_browser_last, "fehler:%.120s", err);
-    notify("Browser-Ansicht: %s", err);
-    return -1;
-  }
-  snprintf(g_browser_last, sizeof g_browser_last, "%s-ok", full ? "vollbild" : "normal");
-  ev("Browser-Ansicht: %s gesendet (%s)", full ? "Vollbild" : "Normal", strrchr(elf, '/') + 1);
-  return 0;
+/* Reste der entfernten Vollbild-Funktion (bis v0.7.1) aufraeumen */
+static void cleanup_old_files(void) {
+  char p[400];
+  snprintf(p, sizeof p, "%s/wbf/web-browser-fullscreen.elf", g_base); unlink(p);
+  snprintf(p, sizeof p, "%s/wbf/web-browser-restore.elf", g_base); unlink(p);
+  snprintf(p, sizeof p, "%s/wbf", g_base); rmdir(p);
+  snprintf(p, sizeof p, "%s/settings.txt", g_base); unlink(p);
 }
 
 static void api_state(sb_t *b) {
-  char fs[600] = "", rs[600] = "";
-  int emb = browser_elf(1, fs, sizeof fs);
-  browser_elf(0, rs, sizeof rs);
-  sb_addf(b, "{\"version\":\"" VERSION "\",\"loader_port\":%d,\"browser\":", g_loader_port);
-  sb_str(b, g_browser);
-  sb_add(b, ",\"browser_fs\":", 14); sb_str(b, fs);
-  sb_add(b, ",\"browser_rs\":", 14); sb_str(b, rs);
-  sb_add(b, ",\"browser_msg\":", 15); sb_str(b, g_browser_last);
-  sb_addf(b, ",\"browser_embedded\":%d,\"wbf_commit\":\"%.12s\"", emb, WBF_COMMIT);
+  int np = proc_list(g_procs, MAX_PROC);
+  sb_addf(b, "{\"version\":\"" VERSION "\",\"loader_port\":%d", g_loader_port);
   sb_add(b, ",\"rules\":[", 10);
   for (int i = 0; i < g_nrules; i++) {
     rule_t *r = &g_rules[i];
@@ -1197,7 +1109,10 @@ static void api_state(sb_t *b) {
     sb_addf(b, "%s{\"on\":%d,\"title\":", i ? "," : "", r->on);
     sb_str(b, r->title); sb_add(b, ",\"name\":", 8); sb_str(b, r->name);
     sb_add(b, ",\"path\":", 8); sb_str(b, r->path);
-    sb_addf(b, ",\"delay\":%d,\"port\":%d,\"stop\":%d,\"elf\":", r->delay, r->port, r->stop);
+    pstat_t st;
+    payload_status(r, np, &st);
+    sb_addf(b, ",\"delay\":%d,\"port\":%d,\"stop\":%d,\"run\":%d,\"run_how\":\"%s\",\"run_pid\":%d,\"run_port\":%d,\"elf\":",
+            r->delay, r->port, r->stop, st.run, st.how, st.pid, st.port);
     sb_str(b, ok ? elf : "");
     sb_add(b, "}", 1);
   }
@@ -1339,18 +1254,6 @@ static void handle(int fd) {
     reply_json(fd, rc ? "{\"ok\":false,\"msg\":\"rules.txt nicht schreibbar\"}" : "{\"ok\":true}");
     return;
   }
-  if (!strcmp(path, "/api/browser")) {         /* ?mode=vollbild|normal|aus : speichern und sofort anwenden */
-    const char *m = q && !strncmp(q, "mode=", 5) ? q + 5 : "";
-    if (strcmp(m, "vollbild") && strcmp(m, "normal") && strcmp(m, "aus")) { reply_json(fd, "{\"ok\":false}"); return; }
-    pthread_mutex_lock(&g_lock);
-    snprintf(g_browser, sizeof g_browser, "%s", m);
-    save_settings();
-    int rc = apply_browser(g_browser);
-    g_browser_due = -1;
-    pthread_mutex_unlock(&g_lock);
-    reply_json(fd, rc ? "{\"ok\":false}" : "{\"ok\":true}");
-    return;
-  }
   if (!strcmp(path, "/api/runtitle")) {        /* ?t=<TITLEID>: alle Payloads des Spiels jetzt (in Reihenfolge) */
     char tid[16] = "";
     if (q && !strncmp(q, "t=", 2)) snprintf(tid, sizeof tid, "%.9s", q + 2);
@@ -1437,9 +1340,7 @@ int main(void) {
   g_loader_port = atoi(v) > 0 && atoi(v) < 65536 ? atoi(v) : LOADER_PORT;
   snprintf(g_rules_path, sizeof g_rules_path, "%s/rules.txt", g_base);
   load_rules();
-  load_settings();
-  install_wbf();
-  if (!strcmp(g_browser, "vollbild")) g_browser_due = now_ms() + 8000;   /* PS5 nach dem Autoload zur Ruhe kommen lassen */
+  cleanup_old_files();
   setsid();   /* eigene Sitzung: Signale an die Prozessgruppe des Starters erreichen uns nicht */
 
   /* Beim Start laufende Spiele nur merken, nicht ausloesen */
@@ -1473,7 +1374,6 @@ int main(void) {
     pthread_mutex_lock(&g_lock);
     poll_games();
     procs_tick();
-    if (g_browser_due >= 0 && now_ms() >= g_browser_due) { g_browser_due = -1; apply_browser(g_browser); }
     pthread_mutex_unlock(&g_lock);
     if (getenv("GAMEAUTOLOAD_ONCE")) break;
     for (int i = 0; i < 5 && !g_quit; i++) usleep(100000);

@@ -3,8 +3,6 @@
 #   make          -> GameAutoload_v<Version>.elf
 #   make deploy   -> per FTP in den Payload Manager kopieren (/data/pldmgr/payloads/GameAutoload/)
 #   make test     -> direkt an den ELF-Loader senden (Port 9021)
-#   make wbf      -> ps5-web-browser-fullscreen am festen Commit (vendor/WBF_COMMIT) bauen; wird
-#                    in die ELF eingebettet (ohne: GameAutoload sucht die Payloads im Payload Manager)
 #   make host     -> Testversion fuer Linux:
 #                    GAMEAUTOLOAD_BASE=/tmp/ga GAMEAUTOLOAD_SANDBOX=/tmp/sb ./GameAutoload.host
 
@@ -15,10 +13,7 @@ DEPLOY_DIR ?= /data/pldmgr/payloads/GameAutoload
 
 VERSION := $(shell cat VERSION)
 ELF := GameAutoload_v$(VERSION).elf
-WBF_COMMIT := $(shell cat vendor/WBF_COMMIT)
-WBF_DIR := vendor/wbf
-WBF_ELFS := $(WBF_DIR)/web-browser-fullscreen.elf $(WBF_DIR)/web-browser-restore.elf
-CFLAGS := -Wall -O2 -DPS5_BUILD -DVERSION=\"$(VERSION)\" -DWBF_COMMIT=\"$(WBF_COMMIT)\"
+CFLAGS := -Wall -O2 -DPS5_BUILD -DVERSION=\"$(VERSION)\"
 
 ifeq ($(filter host clean,$(MAKECMDGOALS)),)
   ifdef PS5_PAYLOAD_SDK
@@ -28,27 +23,11 @@ ifeq ($(filter host clean,$(MAKECMDGOALS)),)
   endif
 endif
 
-.PHONY: all wbf deploy test clean
+.PHONY: all deploy test clean
 all: $(ELF)
 
-# Eingebettet wird nur, wenn beide ELFs vorhanden sind (make wbf)
-ifeq ($(wildcard $(WBF_DIR)/web-browser-fullscreen.elf),)
-  WBF_FLAGS :=
-else
-  WBF_FLAGS := -DWBF_EMBED -DWBF_PATH=\"$(WBF_DIR)\"
-endif
-
-$(ELF): main.c ui.h VERSION $(wildcard $(WBF_ELFS))
-	$(CC) $(CFLAGS) $(WBF_FLAGS) -o $@ main.c -lpthread
-
-# ps5-web-browser-fullscreen (GPL-3.0, owendswang) unveraendert aus dem festgehaltenen Commit bauen
-wbf:
-	rm -rf $(WBF_DIR)/src && mkdir -p $(WBF_DIR)
-	git clone -q https://github.com/owendswang/ps5-web-browser-fullscreen $(WBF_DIR)/src
-	git -C $(WBF_DIR)/src -c advice.detachedHead=false checkout -q $(WBF_COMMIT)
-	$(MAKE) -C $(WBF_DIR)/src PS5_PAYLOAD_SDK=$(PS5_PAYLOAD_SDK) web-browser-fullscreen.elf web-browser-restore.elf
-	cp $(WBF_DIR)/src/web-browser-fullscreen.elf $(WBF_DIR)/src/web-browser-restore.elf $(WBF_DIR)/
-	@ls -l $(WBF_ELFS)
+$(ELF): main.c ui.h VERSION
+	$(CC) $(CFLAGS) -o $@ main.c -lpthread
 
 # Kopiert die Payload samt Beschreibung in den Ordner des Payload Managers
 # (ftpsrv muss auf der PS5 laufen, Port $(FTP_PORT)). Namensschema:
@@ -75,4 +54,3 @@ ui.h: ui.html
 
 clean:
 	rm -f GameAutoload_v*.elf GameAutoload.host GameAutoload*.elf.json
-	rm -rf $(WBF_DIR)
