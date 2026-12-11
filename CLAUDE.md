@@ -43,8 +43,10 @@ In C-Kommentaren und Benachrichtigungen ohne Umlaute schreiben (ae/oe/ue), in HT
 
 ## Überwachung
 - Vor jedem Start prüfen, ob die Payload schon läuft: selbst gestartet (PID+Startzeit) → Prozessname (Stamm ohne
-  Version/.elf, gekürzte Namen) → Port (eingetragen oder `KNOWN_PORTS`). Nie doppelt starten, Fremdes nie beenden.
-- Eigene Payloads mit fester Port-Nummer in `KNOWN_PORTS` aufnehmen.
+  Version/.elf, gekürzte Namen) → Port (eingetragen oder `KNOWN[]`, ggf. aus Statusdatei). Nie doppelt starten, Fremdes nie beenden.
+- Bekannte Payloads in `KNOWN[]` (main.c): Präfix, Port, optional Statusdatei `<pid> <port>` und HTTP-Befehl zum Entladen –
+  nötig für Payloads, die sich in einen anderen Prozess einschleusen (z. B. ps5-overlay-kus in SceShellUI), weil deren
+  Lader-Prozess sofort endet. Eigene Payloads mit fester Port-Nummer dort aufnehmen.
 
 ## Build & Release
 - `VERSION`-Datei (z. B. `0.1.0`) ist die einzige Versionsquelle. Payload-Datei heißt immer `<Name>_vX.Y.Z.elf`.

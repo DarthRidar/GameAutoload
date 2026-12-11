@@ -82,6 +82,7 @@ typedef struct { int rule; long long due; char title[16]; } pend_t;
 
 static char g_base[256]    = "/data/GameAutoload";
 static char g_sandbox[256] = "/mnt/sandbox";
+static char g_root[256]    = "";            /* nur Host-Tests: Praefix fuer Systempfade */
 static char g_rules_path[320], g_alive[320];
 static int g_loader_port = LOADER_PORT;
 
@@ -572,14 +573,80 @@ static int stop_for_title(const char *title) {
  * Von Payload Manager NG als Bytes gestartete Payloads heissen "payload.elf" und sind nur
  * ueber 3. erkennbar, wenn sie sich nicht selbst umbenennen. */
 static void name_from_file(const char *f, char *out, size_t n);
-static const struct { const char *prefix; int port; } KNOWN_PORTS[] = {
-  { "ftpsrv", 2121 }, { "shsrv", 2323 }, { "klogsrv", 3232 }, { "websrv", 8080 },
-  { "GWEN-RePLAY", 8787 }, { "SchneekettenMOD", 9478 }, { "GameAutoload", 9479 },
+/* Bekannte Payloads: fester Port; optional Statusdatei "<pid> <port>" (Payloads, die sich in einen
+   anderen Prozess einschleusen und deren Lader sich danach beendet) und HTTP-Befehl zum Entladen. */
+typedef struct { const char *prefix; int port; const char *status; const char *unload; } known_t;
+static const known_t KNOWN[] = {
+  { "ftpsrv", 2121, NULL, NULL }, { "shsrv", 2323, NULL, NULL }, { "klogsrv", 3232, NULL, NULL },
+  { "websrv", 8080, NULL, NULL }, { "GWEN-RePLAY", 8787, NULL, NULL },
+  { "SchneekettenMOD", 9478, NULL, NULL }, { "GameAutoload", 9479, NULL, NULL },
+  /* PS5 Overlay (KUS): laeuft in SceShellUI, Port 8585 (weicht ggf. auf 8282/8989/9876 aus) */
+  { "ps5-overlay", 8585, "/data/overlay/running.txt", "/api/unload" },
 };
-static int known_port(const char *stem) {
-  for (size_t i = 0; i < sizeof KNOWN_PORTS / sizeof KNOWN_PORTS[0]; i++)
-    if (!strncasecmp(stem, KNOWN_PORTS[i].prefix, strlen(KNOWN_PORTS[i].prefix))) return KNOWN_PORTS[i].port;
-  return 0;
+static const known_t *known_info(const char *stem) {
+  for (size_t i = 0; i < sizeof KNOWN / sizeof KNOWN[0]; i++)
+    if (stem[0] && !strncasecmp(stem, KNOWN[i].prefix, strlen(KNOWN[i].prefix))) return &KNOWN[i];
+  return NULL;
+}
+static int known_port(const char *stem) { const known_t *k = known_info(stem); return k ? k->port : 0; }
+
+/* Port aus der Statusdatei "<pid> <port>" (0 = keine Datei) */
+static int status_port(const char *path) {
+  char p[300], buf[64];
+  snprintf(p, sizeof p, "%s%s", g_root, path);
+  FILE *f = fopen(p, "r");
+  if (!f) return 0;
+  size_t n = fread(buf, 1, sizeof buf - 1, f);
+  fclose(f);
+  buf[n] = 0;
+  int pid = 0, port = 0;
+  if (sscanf(buf, "%d %d", &pid, &port) != 2 || port < 1 || port > 65535) return 0;
+  return port;
+}
+
+/* einfacher HTTP-POST an 127.0.0.1:port, 0 = Antwort 2xx */
+static int http_post_local(int port, const char *path) {
+  int s = tcp_connect_local(port);
+  if (s < 0) return -1;
+  char req[256], resp[64] = "";
+  int l = snprintf(req, sizeof req, "POST %s HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n", path);
+  if (send(s, req, (size_t)l, 0) != l) { close(s); return -1; }
+  ssize_t r = recv(s, resp, sizeof resp - 1, 0);
+  close(s);
+  if (r <= 0) return -1;
+  resp[r] = 0;
+  return strstr(resp, " 2") ? 0 : -1;
+}
+
+/* Von GameAutoload gestartete eingeschleuste Payloads, die beim Spielende per HTTP entladen werden */
+typedef struct { char title[16]; char stem[64]; const known_t *k; } unl_t;
+static unl_t g_unl[16];
+static int g_nunl;
+
+static void unload_remember(const char *title, const char *stem, const known_t *k) {
+  for (int i = 0; i < g_nunl; i++) if (!strcmp(g_unl[i].title, title) && g_unl[i].k == k) return;
+  if (g_nunl >= 16) return;
+  snprintf(g_unl[g_nunl].title, sizeof g_unl[0].title, "%s", title);
+  snprintf(g_unl[g_nunl].stem, sizeof g_unl[0].stem, "%.63s", stem);
+  g_unl[g_nunl].k = k;
+  g_nunl++;
+}
+
+static int unload_for_title(const char *title) {
+  int n = 0;
+  for (int i = 0; i < g_nunl; ) {
+    if (strcmp(g_unl[i].title, title)) { i++; continue; }
+    const known_t *k = g_unl[i].k;
+    int port = (k->status ? status_port(k->status) : 0);
+    if (!port) port = k->port;
+    if (port && port_in_use(port)) {
+      if (!http_post_local(port, k->unload)) { ev("%s wird entladen (Port %d)", g_unl[i].stem, port); n++; }
+      else ev("%s: Entladen ueber Port %d fehlgeschlagen", g_unl[i].stem, port);
+    }
+    memmove(&g_unl[i], &g_unl[i + 1], sizeof(unl_t) * (size_t)(g_nunl - i - 1));
+    g_nunl--;
+  }
+  return n;
 }
 
 typedef struct { int run; const char *how; int pid; int port; } pstat_t;
@@ -623,6 +690,12 @@ static void payload_status(const rule_t *r, int np, pstat_t *st) {
         st->run = 1; st->how = "prozess"; st->pid = g_procs[i].pid; return;
       }
   }
+  const known_t *k = known_info(stem);
+  if (k && k->status && !r->port) {               /* eingeschleuste Payload: Statusdatei + Port pruefen */
+    int sp = status_port(k->status);
+    if (sp) st->port = sp;
+    if (sp && port_in_use(sp)) { st->run = 1; st->how = "eingeschleust"; return; }
+  }
   if (st->port && port_in_use(st->port)) { st->run = 1; st->how = "port"; }
 }
 
@@ -649,6 +722,12 @@ static void run_rule(int i, int manual) {
   if (send_elf(elf, err, sizeof err, &named)) { if (capt) g_ncapt--; notify("%s: %s", base, err); return; }
   if (capt && !named) snprintf(g_capt[g_ncapt - 1].base, sizeof g_capt[0].base, "payload.elf");   /* alter Loader */
   notify("%s gestartet (%s)", base, r->title);
+  if (r->stop) {                                   /* eingeschleuste Payload: beim Spielende entladen */
+    char stem[128];
+    name_from_file(base, stem, sizeof stem);
+    const known_t *k = known_info(stem);
+    if (k && k->unload) unload_remember(r->title, stem, k);
+  }
 }
 
 /* ------------------------------------------------------------ Spielerkennung */
@@ -712,7 +791,7 @@ static void poll_games(void) {
   }
   for (int i = 0; i < g_nrunning; i++) {
     if (in_list(now, n, g_running[i])) continue;
-    int ks = stop_for_title(g_running[i]);
+    int ks = stop_for_title(g_running[i]) + unload_for_title(g_running[i]);
     ev("Spiel beendet: %s%s", g_running[i], ks ? " - Payloads werden beendet" : "");
     for (int p = 0; p < g_npend; ) {          /* noch nicht faellige Starts verwerfen */
       if (!strcmp(g_pend[p].title, g_running[i])) pend_remove(p); else p++;
@@ -765,7 +844,6 @@ static void sb_str(sb_t *b, const char *s) {
  * PS5-Spiele: /user/appmeta/<TITLEID>/param.json (titleName je Sprache), Symbol icon0.png.
  * PS4-Titel: param.sfo (Schluessel TITLE). Gesucht wird in appmeta und in den App-Ordnern
  * (intern + erweiterte Speicher). g_root ist nur fuer Host-Tests (GAMEAUTOLOAD_ROOT). */
-static char g_root[256] = "";
 
 #define MAX_GAMES 400
 typedef struct { char title[16]; char name[128]; } game_t;

@@ -27,6 +27,9 @@ Beispiel: SnowRunner (`PPSA04930`) wird gestartet → GameAutoload schickt
   Erkannt wird sie (1) als von GameAutoload gestarteter Prozess, (2) an einem Prozess mit passendem Namen
   (Dateiname ohne Version, auch gekürzt) oder (3) an ihrem belegten Port – eingetragen oder bekannt
   (ftpsrv 2121, shsrv 2323, klogsrv 3232, websrv 8080, GWEN-RePLAY 8787, SchneekettenMOD 9478).
+  **PS5 Overlay (ps5-overlay-kus)** schleust sich in die PS5-Oberfläche ein und beendet seinen Lader – es wird über
+  `/data/overlay/running.txt` und seinen Web-Port (8585, ggf. 8282/8989/9876) erkannt und beim Spielende über
+  `/api/unload` sauber entladen, wenn GameAutoload es gestartet hat.
   Die Oberfläche zeigt bei jeder Payload live „● läuft“ bzw. „○ läuft nicht“ mit Grund und PID.
 - **Payloads enden mit dem Spiel:** wird das Spiel geschlossen, beendet GameAutoload genau die Prozesse, die es für dieses
   Spiel gestartet hat (erst sauber per SIGTERM, nach 5 s notfalls hart). Pro Payload abschaltbar („Läuft weiter“).
